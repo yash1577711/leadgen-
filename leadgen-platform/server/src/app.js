@@ -25,17 +25,20 @@ const errorHandler   = require('./middleware/errorHandler.middleware');
 const apiRouter = require('./routes/index');
 
 // ─── 6. Services that need to be started at boot ─────────────────────────────
-const WhatsAppService  = require('./services/outreach/WhatsAppService');
 const scraperWorker    = require('./services/queue/workers/scraper.worker');   // starts BullMQ worker
 const outreachWorker   = require('./services/queue/workers/outreach.worker');  // starts BullMQ worker
 const ScraperOrchestrator = require('./services/scraper/ScraperOrchestrator');
 const { startDailyScrapeJob, stopDailyScrapeJob } = require('./jobs/dailyScrapeJob');
+const { scraperQueue, addScraperJob } = require('./services/queue/scraperQueue');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Express app
 // ─────────────────────────────────────────────────────────────────────────────
 
 const app = express();
+
+// Trust nginx reverse-proxy (needed for rate-limit & IP detection behind Docker)
+app.set('trust proxy', 1);
 
 // ── Security ──────────────────────────────────────────────────────────────────
 app.use(
@@ -145,19 +148,72 @@ async function startServer() {
     logger.info('Environment: ' + env.NODE_ENV);
     logger.info('Client URL:  ' + env.CLIENT_URL);
 
-    // 3. Initialise WhatsApp (non-blocking — QR code appears in logs)
-    WhatsAppService.initialize()
-      .then(() => logger.info('WhatsAppService: client READY'))
-      .catch((err) => logger.warn('WhatsAppService: failed to initialise', { error: err.message }));
+    // 3. Clean up ScraperJobs stuck in 'running' from a previous crash
+    //    (prevents the /start endpoint from blocking new runs with a 409)
+    try {
+      const ScraperJob = require('./models/ScraperJob.model');
+      const staleThreshold = new Date(Date.now() - 10 * 60 * 1000);
+      const fixed = await ScraperJob.updateMany(
+        { status: 'running', startedAt: { $lt: staleThreshold } },
+        { $set: { status: 'partial', completedAt: new Date() }, $push: { logs: 'Auto-closed: server restarted' } }
+      );
+      if (fixed.modifiedCount > 0) {
+        logger.info(`Startup: recovered ${fixed.modifiedCount} stale ScraperJob(s) from previous crash`);
+      }
+    } catch (cleanupErr) {
+      logger.warn('Startup: ScraperJob cleanup failed', { error: cleanupErr.message });
+    }
 
-    // 4. BullMQ workers are started by requiring the worker modules above.
-    //    Log their readiness.
+    // 4. Wati WhatsApp — HTTP API, no initialization needed at boot.
+    //    Credentials are checked per-message in WatiService.
+
+    // 5. BullMQ workers are started by requiring the worker modules above.
     scraperWorker.on('ready', () => logger.info('BullMQ scraper worker ready'));
     outreachWorker.on('ready', () => logger.info('BullMQ outreach worker ready'));
 
-    // 5. Start daily cron job
+    // 6. Start daily cron job
     startDailyScrapeJob();
     logger.info('Daily scrape cron job scheduled: ' + env.SCRAPER_SCHEDULE_CRON);
+
+    // 7. WhatsApp Multi-Service boot: reset stale states and init queue drain
+    try {
+      const WAMulti = require('./services/outreach/WhatsAppMultiService');
+      await WAMulti.restoreOnBoot();
+      logger.info('WhatsApp multi-service initialised');
+    } catch (waErr) {
+      logger.warn('Startup: WhatsApp multi-service boot failed', { error: waErr.message });
+    }
+
+    // 9. Ensure 24/7 scraping.
+    //    On restart, BullMQ "active" jobs are orphaned — their worker died but
+    //    the lock persists. We drain them so they don't block a fresh run, then
+    //    always ensure at least one job is waiting to start immediately.
+    try {
+      // Drain orphaned active jobs (move back to waiting via stall detection)
+      const activeJobs = await scraperQueue.getActive();
+      for (const job of activeJobs) {
+        try {
+          await job.moveToFailed(new Error('Server restarted — orphaned job discarded'), 'no-token', true);
+          logger.info(`Startup: discarded orphaned scraper job ${job.id}`);
+        } catch (_) {
+          // moveToFailed needs the token; if it fails just leave it — the
+          // stall-checker will expire it automatically after lockDuration.
+        }
+      }
+
+      const [waiting, delayed] = await Promise.all([
+        scraperQueue.getWaitingCount(),
+        scraperQueue.getDelayedCount(),
+      ]);
+      if (waiting === 0 && delayed === 0) {
+        await addScraperJob({ source: 'boot', triggeredAt: new Date().toISOString() });
+        logger.info('Startup: queued a new scraper run immediately');
+      } else {
+        logger.info(`Startup: scraper queue has jobs (waiting=${waiting} delayed=${delayed}) — skipping auto-start`);
+      }
+    } catch (queueErr) {
+      logger.warn('Startup: could not check/start scraper queue', { error: queueErr.message });
+    }
 
   } catch (err) {
     logger.error('Fatal error during server startup', {

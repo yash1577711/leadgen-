@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "LeadGen WA Sender",
+  "version": "1.0.0",
+  "description": "Send WhatsApp outreach and track replies via your browser",
+  "permissions": ["storage", "tabs", "scripting", "alarms"],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "http://103.118.183.166/*",
+    "http://localhost:5000/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "LeadGen WA Sender"
+  }
+}

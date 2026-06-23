@@ -36,16 +36,33 @@ const envSchema = Joi.object({
   TWILIO_AUTH_TOKEN: extRequired(Joi.string()),
   TWILIO_PHONE_NUMBER: extRequired(Joi.string()),
 
-  // Email / Gmail OAuth (optional in dev)
+  // Email / Gmail (optional in dev)
   EMAIL_SERVICE: Joi.string().default('gmail'),
   EMAIL_USER: extRequired(Joi.string().email({ tlds: { allow: false } })),
-  GMAIL_CLIENT_ID: extRequired(Joi.string()),
-  GMAIL_CLIENT_SECRET: extRequired(Joi.string()),
-  GMAIL_REFRESH_TOKEN: extRequired(Joi.string()),
+  GMAIL_APP_PASSWORD: Joi.string().optional().allow('').default(''),
+  GMAIL_CLIENT_ID: Joi.string().optional().allow('').default(''),
+  GMAIL_CLIENT_SECRET: Joi.string().optional().allow('').default(''),
+  GMAIL_REFRESH_TOKEN: Joi.string().optional().allow('').default(''),
 
-  // WhatsApp
+  // AiSensy – WhatsApp via HTTP API (no QR scanning) — deprecated, kept for reference
+  AISENSY_API_KEY: Joi.string().optional().allow('').default(''),
+  AISENSY_CAMPAIGN_NAME: Joi.string().optional().allow('').default(''),
+  AISENSY_USER_NAME: Joi.string().optional().allow('').default('Customer'),
+
+  // Wati.io – WhatsApp via HTTP API (replaces AiSensy)
+  WATI_API_ENDPOINT: Joi.string().optional().allow('').default(''),
+  WATI_ACCESS_TOKEN: Joi.string().optional().allow('').default(''),
+  WATI_TEMPLATE_NAME: Joi.string().optional().allow('').default(''),
+  WATI_USER_NAME: Joi.string().optional().allow('').default('Customer'),
+
+  // WhatsApp (legacy – kept for reference, not used)
   WHATSAPP_SESSION_PATH: Joi.string().default('./whatsapp-session'),
   WHATSAPP_HEADLESS: Joi.boolean().truthy('true').falsy('false').default(true),
+
+  // E-commerce scraper credentials (optional)
+  // Amazon: enables auto-login when CAPTCHA is hit.  Account must NOT have OTP/MFA.
+  AMAZON_EMAIL:    Joi.string().optional().allow('').default(''),
+  AMAZON_PASSWORD: Joi.string().optional().allow('').default(''),
 
   // Scraper
   SCRAPER_DAILY_TARGET: Joi.number().integer().default(500),
@@ -110,9 +127,22 @@ module.exports = {
 
   EMAIL_SERVICE: validatedEnv.EMAIL_SERVICE,
   EMAIL_USER: validatedEnv.EMAIL_USER,
+  GMAIL_APP_PASSWORD: validatedEnv.GMAIL_APP_PASSWORD,
   GMAIL_CLIENT_ID: validatedEnv.GMAIL_CLIENT_ID,
   GMAIL_CLIENT_SECRET: validatedEnv.GMAIL_CLIENT_SECRET,
   GMAIL_REFRESH_TOKEN: validatedEnv.GMAIL_REFRESH_TOKEN,
+
+  AISENSY_API_KEY: validatedEnv.AISENSY_API_KEY,
+  AISENSY_CAMPAIGN_NAME: validatedEnv.AISENSY_CAMPAIGN_NAME,
+  AISENSY_USER_NAME: validatedEnv.AISENSY_USER_NAME,
+
+  WATI_API_ENDPOINT: validatedEnv.WATI_API_ENDPOINT,
+  WATI_ACCESS_TOKEN: validatedEnv.WATI_ACCESS_TOKEN,
+  WATI_TEMPLATE_NAME: validatedEnv.WATI_TEMPLATE_NAME,
+  WATI_USER_NAME: validatedEnv.WATI_USER_NAME,
+
+  AMAZON_EMAIL:    validatedEnv.AMAZON_EMAIL,
+  AMAZON_PASSWORD: validatedEnv.AMAZON_PASSWORD,
 
   WHATSAPP_SESSION_PATH: validatedEnv.WHATSAPP_SESSION_PATH,
   WHATSAPP_HEADLESS: validatedEnv.WHATSAPP_HEADLESS,

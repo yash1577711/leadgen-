@@ -6,8 +6,8 @@ services:
     build:
       context: ./client
       dockerfile: ../docker/Dockerfile.client
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     depends_on:
       - server
     restart: unless-stopped
@@ -17,23 +17,30 @@ services:
     build:
       context: ./server
       dockerfile: ../docker/Dockerfile.server
-    ports:
-      - "5000:5000"
+    expose:
+      - "5000"
     env_file:
       - ./server/.env
+    environment:
+      # Cap Node.js V8 heap so it fails fast instead of swapping to death.
+      # Chrome processes are separate — capped by mem_limit below.
+      - NODE_OPTIONS=--max-old-space-size=3072
     depends_on:
       - mongodb
       - redis
     volumes:
       - ./server/whatsapp-sessions:/app/whatsapp-sessions
       - ./server/logs:/app/logs
+    mem_limit: 5500m
+    memswap_limit: 5500m
+    init: true
     restart: unless-stopped
 
   # ── MongoDB ─────────────────────────────────────────────────────────────────
   mongodb:
     image: mongo:7.0
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
     restart: unless-stopped
@@ -42,8 +49,7 @@ services:
   redis:
     image: redis/redis-stack:latest
     ports:
-      - "6379:6379"
-      - "8001:8001"   # RedisInsight web UI
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     restart: unless-stopped

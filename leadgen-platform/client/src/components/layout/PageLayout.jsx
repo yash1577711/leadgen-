@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import Sidebar from './Sidebar.jsx';
 import Topbar from './Topbar.jsx';
 
-function PageLayout({ children, title }) {
+function PageLayout({ children, title = '' }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -33,8 +33,5 @@ PageLayout.propTypes = {
   title: PropTypes.string,
 };
 
-PageLayout.defaultProps = {
-  title: '',
-};
 
 export default PageLayout;

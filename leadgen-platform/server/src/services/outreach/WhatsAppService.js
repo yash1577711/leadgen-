@@ -1,269 +1,213 @@
 'use strict';
 
-/**
- * WhatsAppService
- *
- * Wraps whatsapp-web.js to provide:
- *  - initialize()          : boot the WA client, handle QR / ready / message events
- *  - sendMessage(to, msg)  : send a WhatsApp message (normalises Indian numbers)
- *  - getQR()               : return the current QR code as base64 PNG (for dashboard display)
- *  - getStatus()           : return the current connection status string
- *  - onMessage(callback)   : register a handler for incoming messages
- */
-
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode');
 const logger  = require('../../config/logger');
 const env     = require('../../config/env');
 
-// Connection state constants
 const STATUS = {
-  INITIALIZING:   'initializing',
-  QR_READY:       'qr_ready',
-  AUTHENTICATED:  'authenticated',
-  READY:          'ready',
-  DISCONNECTED:   'disconnected',
-  FAILED:         'failed',
+  INITIALIZING:  'initializing',
+  QR_READY:      'qr_ready',
+  AUTHENTICATED: 'authenticated',
+  READY:         'ready',
+  DISCONNECTED:  'disconnected',
+  FAILED:        'failed',
 };
+
+// Keywords for reply classification
+const POSITIVE_KEYWORDS = ['yes', 'ok', 'okay', 'sure', 'interested', 'please', 'send', 'more info',
+  'tell me', 'price', 'how much', 'call me', 'connect', 'ha ', 'haan', 'ji ', 'batao', 'share', 'details'];
+const NEGATIVE_KEYWORDS = ['no', 'not interested', 'stop', "don't", 'dont', 'nahi', 'nhi',
+  'mat bhejo', 'band karo', 'remove', 'block', 'spam', 'wrong number', 'galat'];
+
+function classifyReply(text) {
+  const t = (text || '').toLowerCase();
+  if (NEGATIVE_KEYWORDS.some((k) => t.includes(k))) return 'not_interested';
+  if (POSITIVE_KEYWORDS.some((k) => t.includes(k))) return 'interested';
+  return 'contacted'; // reply received but intent unclear — still mark as contacted
+}
 
 class WhatsAppService {
   constructor() {
     this._client          = null;
     this._status          = STATUS.DISCONNECTED;
     this._qrBase64        = null;
+    this._phone           = null;
     this._messageHandlers = [];
-    this._readyPromise    = null;
-    this._readyResolve    = null;
-    this._readyReject     = null;
   }
 
-  // ---------------------------------------------------------------------------
-  // initialize
-  // ---------------------------------------------------------------------------
+  // ── Public API ──────────────────────────────────────────────────────────────
 
-  /**
-   * Creates the whatsapp-web.js Client, wires up all events, and starts
-   * the Puppeteer browser session.  Safe to call multiple times (no-op if
-   * already initialised).
-   *
-   * @returns {Promise<void>} resolves once the client is READY
-   */
   async initialize() {
     if (this._client && this._status === STATUS.READY) {
-      logger.info('[WhatsAppService] Already initialised and ready');
+      logger.info('[WhatsAppService] Already ready');
+      return;
+    }
+    if (this._status === STATUS.INITIALIZING) {
+      logger.info('[WhatsAppService] Already initializing');
       return;
     }
 
     this._status = STATUS.INITIALIZING;
+    this._emit('whatsapp:status', { status: this._status });
 
-    // Build the client
     this._client = new Client({
       authStrategy: new LocalAuth({
-        dataPath: env.WHATSAPP_SESSION_PATH || './whatsapp-session',
+        dataPath: env.WHATSAPP_SESSION_PATH || '/app/whatsapp-session',
       }),
       puppeteer: {
-        headless:        env.WHATSAPP_HEADLESS !== false,
+        headless: true,
         args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
-          '--disable-gpu',
+          '--no-sandbox', '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage', '--disable-accelerated-2d-canvas',
+          '--no-first-run', '--no-zygote', '--disable-gpu',
         ],
       },
     });
 
-    // One-time promise that resolves when READY, rejects on auth_failure
-    this._readyPromise = new Promise((resolve, reject) => {
-      this._readyResolve = resolve;
-      this._readyReject  = reject;
-    });
-
-    // -------------------------------------------------------------------------
-    // Event: QR code
-    // -------------------------------------------------------------------------
     this._client.on('qr', async (qrString) => {
       this._status = STATUS.QR_READY;
-      logger.info('[WhatsAppService] QR code received - scan with WhatsApp');
-
+      logger.info('[WhatsAppService] QR ready — waiting for scan');
       try {
         this._qrBase64 = await qrcode.toDataURL(qrString);
-      } catch (err) {
-        logger.error('[WhatsAppService] Failed to convert QR to base64', { error: err.message });
-        this._qrBase64 = null;
+        this._emit('whatsapp:qr', { qr: this._qrBase64, status: this._status });
+      } catch (e) {
+        logger.error('[WhatsAppService] QR convert error', { error: e.message });
       }
     });
 
-    // -------------------------------------------------------------------------
-    // Event: Authenticated
-    // -------------------------------------------------------------------------
     this._client.on('authenticated', () => {
-      this._status  = STATUS.AUTHENTICATED;
-      this._qrBase64 = null;    // QR no longer needed
+      this._status   = STATUS.AUTHENTICATED;
+      this._qrBase64 = null;
       logger.info('[WhatsAppService] Authenticated');
+      this._emit('whatsapp:status', { status: this._status });
     });
 
-    // -------------------------------------------------------------------------
-    // Event: Ready
-    // -------------------------------------------------------------------------
-    this._client.on('ready', () => {
+    this._client.on('ready', async () => {
       this._status = STATUS.READY;
-      logger.info('[WhatsAppService] Client is READY');
-      if (this._readyResolve) {
-        this._readyResolve();
-      }
+      try {
+        const info = await this._client.info;
+        this._phone = info ? info.wid.user : null;
+      } catch (_) { this._phone = null; }
+      logger.info('[WhatsAppService] Ready', { phone: this._phone });
+      this._emit('whatsapp:ready', { status: this._status, phone: this._phone });
     });
 
-    // -------------------------------------------------------------------------
-    // Event: Authentication failure
-    // -------------------------------------------------------------------------
     this._client.on('auth_failure', (msg) => {
       this._status = STATUS.FAILED;
-      logger.error('[WhatsAppService] Authentication failed', { msg });
-      if (this._readyReject) {
-        this._readyReject(new Error('WhatsApp authentication failed: ' + msg));
-      }
+      logger.error('[WhatsAppService] Auth failed', { msg });
+      this._emit('whatsapp:status', { status: this._status, error: msg });
     });
 
-    // -------------------------------------------------------------------------
-    // Event: Disconnected
-    // -------------------------------------------------------------------------
     this._client.on('disconnected', (reason) => {
-      this._status  = STATUS.DISCONNECTED;
+      this._status   = STATUS.DISCONNECTED;
       this._qrBase64 = null;
+      this._phone    = null;
       logger.warn('[WhatsAppService] Disconnected', { reason });
+      this._emit('whatsapp:disconnected', { status: this._status, reason });
     });
 
-    // -------------------------------------------------------------------------
-    // Event: Incoming message
-    // -------------------------------------------------------------------------
-    this._client.on('message', (msg) => {
-      logger.info('[WhatsAppService] Incoming message', {
-        from:    msg.from,
-        bodyLen: msg.body ? msg.body.length : 0,
-      });
-      for (const handler of this._messageHandlers) {
-        try {
-          handler(msg);
-        } catch (handlerErr) {
-          logger.error('[WhatsAppService] Message handler error', { error: handlerErr.message });
+    this._client.on('message', async (msg) => {
+      // Only handle messages from real contacts (not group, not status)
+      if (msg.isGroupMsg || msg.from === 'status@broadcast') return;
+
+      const rawPhone = msg.from.replace('@c.us', '').replace(/^91/, '');
+      logger.info('[WhatsAppService] Incoming message', { from: rawPhone, body: msg.body.slice(0, 80) });
+
+      const leadStatus = classifyReply(msg.body);
+
+      // Try to find matching lead and update it
+      let lead = null;
+      try {
+        const Lead = require('../../models/Lead.model');
+        lead = await Lead.findOne({
+          $or: [
+            { phone: rawPhone },
+            { phone: '91' + rawPhone },
+            { whatsapp: rawPhone },
+            { whatsapp: '91' + rawPhone },
+          ],
+        });
+        if (lead) {
+          lead.status          = leadStatus;
+          lead.lastResponseAt  = new Date();
+          lead.lastResponseText = msg.body.slice(0, 500);
+          await lead.save();
+          logger.info('[WhatsAppService] Lead updated from reply', {
+            leadId: lead._id, status: leadStatus,
+          });
         }
+      } catch (e) {
+        logger.error('[WhatsAppService] Failed to update lead from reply', { error: e.message });
+      }
+
+      this._emit('whatsapp:message', {
+        from:         rawPhone,
+        body:         msg.body,
+        timestamp:    msg.timestamp,
+        leadStatus,
+        leadId:       lead ? lead._id : null,
+        businessName: lead ? lead.businessName : null,
+      });
+
+      for (const h of this._messageHandlers) {
+        try { h(msg, lead); } catch (e) { /* ignore handler errors */ }
       }
     });
-
-    // Start the Puppeteer session
-    await this._client.initialize();
-
-    // Wait until the client signals READY (or fails)
-    return this._readyPromise;
-  }
-
-  // ---------------------------------------------------------------------------
-  // sendMessage
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Sends a WhatsApp message.
-   * Formats the number as 91XXXXXXXXXX@c.us (Indian numbers assumed).
-   *
-   * @param {string} to       - Phone number (10-digit Indian or E.164)
-   * @param {string} message  - Text message to send
-   * @returns {Promise<{id: string, timestamp: number}>}
-   */
-  async sendMessage(to, message) {
-    if (this._status !== STATUS.READY) {
-      throw new Error(
-        '[WhatsAppService] Client not ready (status: ' + this._status + '). ' +
-        'Call initialize() first.'
-      );
-    }
-    if (!to || !message) {
-      throw new Error('[WhatsAppService] sendMessage requires both `to` and `message`');
-    }
-
-    const chatId = this._formatChatId(to);
 
     try {
-      const result = await this._client.sendMessage(chatId, message);
-      logger.info('[WhatsAppService] Message sent', { to: chatId, msgId: result.id.id });
-      return { id: result.id.id, timestamp: result.timestamp };
-
-    } catch (err) {
-      logger.error('[WhatsAppService] Failed to send message', {
-        to: chatId,
-        error: err.message,
-      });
-      throw new Error('[WhatsAppService] Failed to send to ' + chatId + ': ' + err.message);
+      await this._client.initialize();
+    } catch (e) {
+      this._status = STATUS.FAILED;
+      this._emit('whatsapp:status', { status: this._status, error: e.message });
+      logger.error('[WhatsAppService] initialize() threw', { error: e.message });
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // getQR
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Returns the latest QR code as a base64 data-URL string, or null if
-   * the client is already authenticated / no QR has been generated yet.
-   *
-   * @returns {string|null}
-   */
-  getQR() {
-    return this._qrBase64;
-  }
-
-  // ---------------------------------------------------------------------------
-  // getStatus
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Returns the current connection status string.
-   * One of: 'initializing' | 'qr_ready' | 'authenticated' | 'ready' | 'disconnected' | 'failed'
-   *
-   * @returns {string}
-   */
-  getStatus() {
-    return this._status;
-  }
-
-  // ---------------------------------------------------------------------------
-  // onMessage
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Registers a callback invoked for every incoming WhatsApp message.
-   * Multiple handlers can be registered and all will be called.
-   *
-   * @param {(msg: import('whatsapp-web.js').Message) => void} callback
-   */
-  onMessage(callback) {
-    if (typeof callback !== 'function') {
-      throw new Error('[WhatsAppService] onMessage callback must be a function');
+  async disconnect() {
+    if (this._client) {
+      try {
+        await this._client.destroy();
+      } catch (e) {
+        logger.warn('[WhatsAppService] destroy() error', { error: e.message });
+      }
+      this._client   = null;
+      this._status   = STATUS.DISCONNECTED;
+      this._qrBase64 = null;
+      this._phone    = null;
+      this._emit('whatsapp:disconnected', { status: this._status, reason: 'user_logout' });
     }
-    this._messageHandlers.push(callback);
   }
 
-  // ---------------------------------------------------------------------------
-  // Private helpers
-  // ---------------------------------------------------------------------------
+  async sendMessage(to, message) {
+    if (this._status !== STATUS.READY) {
+      throw new Error('WhatsApp not connected (status: ' + this._status + ')');
+    }
+    const chatId = this._formatChatId(to);
+    const result = await this._client.sendMessage(chatId, message);
+    logger.info('[WhatsAppService] Sent', { to: chatId, msgId: result.id.id });
+    return { id: result.id.id, timestamp: result.timestamp };
+  }
 
-  /**
-   * Converts a phone number to WhatsApp chat ID format: 91XXXXXXXXXX@c.us
-   *
-   * @param {string} phone
-   * @returns {string}
-   */
+  getQR()     { return this._qrBase64; }
+  getStatus() { return this._status; }
+  getPhone()  { return this._phone; }
+
+  onMessage(cb) {
+    if (typeof cb === 'function') this._messageHandlers.push(cb);
+  }
+
+  // ── Private ─────────────────────────────────────────────────────────────────
+
+  _emit(event, payload) {
+    const io = global.io;
+    if (io) io.emit(event, payload);
+  }
+
   _formatChatId(phone) {
-    let digits = phone.replace(/\D/g, '');
-
-    if (digits.startsWith('91') && digits.length === 12) {
-      return digits + '@c.us';
-    }
-    if (digits.length === 10) {
-      return '91' + digits + '@c.us';
-    }
-    // Already has country code (other countries / already formatted)
+    const digits = phone.replace(/\D/g, '');
+    if (digits.startsWith('91') && digits.length === 12) return digits + '@c.us';
+    if (digits.length === 10) return '91' + digits + '@c.us';
     return digits + '@c.us';
   }
 }

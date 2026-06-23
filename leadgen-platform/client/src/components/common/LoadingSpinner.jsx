@@ -9,7 +9,7 @@ const SIZE_MAP = {
   xl: 'w-16 h-16 border-4',
 };
 
-function LoadingSpinner({ size, className, label }) {
+function LoadingSpinner({ size = 'md', className = '', label = 'Loading...' }) {
   return (
     <div
       role="status"
@@ -33,10 +33,5 @@ LoadingSpinner.propTypes = {
   label: PropTypes.string,
 };
 
-LoadingSpinner.defaultProps = {
-  size: 'md',
-  className: '',
-  label: 'Loading...',
-};
 
 export default LoadingSpinner;

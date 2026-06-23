@@ -8,17 +8,9 @@
 // Lead categories supported by the platform
 // ---------------------------------------------------------------------------
 const CATEGORIES = [
-  'shoes',
-  'clothes',
-  'skincare',
-  'food',
-  'jewellery',
-  'supplements',
-  'accessories',
-  'home_decor',
-  'sports_fitness',
-  'electronics',
-  'other',
+  'shoes', 'clothes', 'skincare', 'food', 'jewellery',
+  'supplements', 'accessories', 'home_decor', 'sports_fitness', 'electronics',
+  'baby_products', 'pet_products', 'books', 'automotive', 'services', 'ecommerce_brands',
 ];
 
 // ---------------------------------------------------------------------------

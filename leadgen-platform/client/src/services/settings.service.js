@@ -37,6 +37,14 @@ const SettingsService = {
     const res = await api.delete(`/settings/blocklist/${id}`);
     return res.data;
   },
+  getPlatformSettings: async () => {
+    const res = await api.get('/settings/platforms');
+    return res.data;
+  },
+  updatePlatformSettings: async (platform, settings) => {
+    const res = await api.put('/settings/platforms', { platform, settings });
+    return res.data;
+  },
 };
 
 export default SettingsService;

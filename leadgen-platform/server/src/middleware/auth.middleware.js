@@ -46,7 +46,7 @@ const authMiddleware = (req, res, next) => {
     const decoded = jwt.verify(token, secret);
 
     req.user = {
-      id: decoded.id || decoded._id || decoded.sub,
+      id: decoded.userId || decoded.id || decoded._id || decoded.sub,
       email: decoded.email,
       role: decoded.role || 'user',
     };

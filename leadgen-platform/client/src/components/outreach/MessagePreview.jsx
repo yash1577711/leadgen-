@@ -15,7 +15,7 @@ const CHANNEL_COLORS = {
   linkedin: { bg: '#eff6ff', border: '#bfdbfe', accent: '#0369a1' },
 };
 
-function MessagePreview({ channel, message, leadName, onRegenerate, loading }) {
+function MessagePreview({ channel, message = '', leadName = '', onRegenerate = () => {}, loading = false }) {
   const [copied, setCopied] = useState(false);
 
   const colors = CHANNEL_COLORS[channel] || { bg: '#f9fafb', border: '#e5e7eb', accent: '#374151' };
@@ -109,11 +109,5 @@ MessagePreview.propTypes = {
   loading:      PropTypes.bool,
 };
 
-MessagePreview.defaultProps = {
-  message:      '',
-  leadName:     '',
-  onRegenerate: () => {},
-  loading:      false,
-};
 
 export default MessagePreview;

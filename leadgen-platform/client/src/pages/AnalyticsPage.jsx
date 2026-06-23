@@ -68,7 +68,7 @@ const CHART_COLORS = {
   slate:     '#64748b',
 };
 
-function ChartCard({ title, subtitle, icon, children, loading, error, onRefresh }) {
+function ChartCard({ title, subtitle = null, icon = null, children = null, loading = false, error = null, onRefresh = null }) {
   return (
     <div className="card">
       <div className="card-header flex items-center justify-between">
@@ -109,10 +109,9 @@ ChartCard.propTypes = {
   error:     PropTypes.any,
   onRefresh: PropTypes.func,
 };
-ChartCard.defaultProps = { subtitle: null, icon: null, children: null, loading: false, error: null, onRefresh: null };
 
 // Custom Tooltip for consistent style
-function CustomTooltip({ active, payload, label }) {
+function CustomTooltip({ active = false, payload = [], label = null }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-xs">
@@ -130,10 +129,9 @@ CustomTooltip.propTypes = {
   payload: PropTypes.array,
   label:   PropTypes.any,
 };
-CustomTooltip.defaultProps = { active: false, payload: [], label: null };
 
 // ─── KPI bar ──────────────────────────────────────────────────────────────────
-function KPIBar({ funnel }) {
+function KPIBar({ funnel = null }) {
   const data = funnel && funnel.length > 0 ? funnel : MOCK_FUNNEL;
   const scraped = data[0]?.value || 1;
   const kpis = [
@@ -154,10 +152,9 @@ function KPIBar({ funnel }) {
   );
 }
 KPIBar.propTypes = { funnel: PropTypes.array };
-KPIBar.defaultProps = { funnel: null };
 
 // ─── Funnel Chart ──────────────────────────────────────────────────────────────
-function ConversionFunnelChart({ funnelData }) {
+function ConversionFunnelChart({ funnelData = null }) {
   const data = funnelData && funnelData.length > 0 ? funnelData : MOCK_FUNNEL;
   return (
     <ResponsiveContainer width="100%" height={280}>
@@ -185,10 +182,9 @@ function ConversionFunnelChart({ funnelData }) {
   );
 }
 ConversionFunnelChart.propTypes = { funnelData: PropTypes.array };
-ConversionFunnelChart.defaultProps = { funnelData: null };
 
 // ─── Duplicate Rate Trend ──────────────────────────────────────────────────────
-function DuplicateRateTrendChart({ trendData }) {
+function DuplicateRateTrendChart({ trendData = null }) {
   const data = trendData && trendData.length > 0 ? trendData : MOCK_DUPE_TREND;
   return (
     <ResponsiveContainer width="100%" height={240}>
@@ -221,10 +217,9 @@ function DuplicateRateTrendChart({ trendData }) {
   );
 }
 DuplicateRateTrendChart.propTypes = { trendData: PropTypes.array };
-DuplicateRateTrendChart.defaultProps = { trendData: null };
 
 // ─── Source Performance Bar ────────────────────────────────────────────────────
-function SourcePerformanceChart({ sourceData }) {
+function SourcePerformanceChart({ sourceData = null }) {
   const data = sourceData && sourceData.length > 0 ? sourceData : MOCK_SOURCE_PERF;
   return (
     <ResponsiveContainer width="100%" height={260}>
@@ -243,10 +238,9 @@ function SourcePerformanceChart({ sourceData }) {
   );
 }
 SourcePerformanceChart.propTypes = { sourceData: PropTypes.array };
-SourcePerformanceChart.defaultProps = { sourceData: null };
 
 // ─── Category Performance Bar ──────────────────────────────────────────────────
-function CategoryPerformanceChart({ categoryData }) {
+function CategoryPerformanceChart({ categoryData = null }) {
   const data = categoryData && categoryData.length > 0 ? categoryData : MOCK_CATEGORY_PERF;
   return (
     <ResponsiveContainer width="100%" height={260}>
@@ -264,10 +258,9 @@ function CategoryPerformanceChart({ categoryData }) {
   );
 }
 CategoryPerformanceChart.propTypes = { categoryData: PropTypes.array };
-CategoryPerformanceChart.defaultProps = { categoryData: null };
 
 // ─── Response Time Distribution ────────────────────────────────────────────────
-function ResponseTimeChart({ distData }) {
+function ResponseTimeChart({ distData = null }) {
   const data = distData && distData.length > 0 ? distData : MOCK_RESPONSE_DIST;
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -282,7 +275,6 @@ function ResponseTimeChart({ distData }) {
   );
 }
 ResponseTimeChart.propTypes = { distData: PropTypes.array };
-ResponseTimeChart.defaultProps = { distData: null };
 
 // ─── Range Selector ────────────────────────────────────────────────────────────
 function RangeSelector({ value, onChange }) {

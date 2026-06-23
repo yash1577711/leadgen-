@@ -1,14 +1,14 @@
 import api from './api';
 
 const CampaignsService = {
-  list: async (params = {}) => {
-    const q = new URLSearchParams(params).toString();
-    const res = await api.get(`/campaigns${q ? `?${q}` : ''}`);
-    return res.data;
+  list: async () => {
+    const res = await api.get('/campaigns');
+    // Server responds { success, data: { campaigns, total, ... } } — unwrap one level
+    return res.data?.data || res.data;
   },
   getById: async (id) => {
     const res = await api.get(`/campaigns/${id}`);
-    return res.data;
+    return res.data?.data || res.data;
   },
   create: async (payload) => {
     const res = await api.post('/campaigns', payload);
@@ -32,7 +32,7 @@ const CampaignsService = {
   },
   getStats: async () => {
     const res = await api.get('/campaigns/stats/summary');
-    return res.data;
+    return res.data?.data || res.data;
   },
 };
 

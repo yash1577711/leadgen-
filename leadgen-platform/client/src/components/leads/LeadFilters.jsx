@@ -4,31 +4,27 @@ import PropTypes from 'prop-types';
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
   { value: 'new', label: 'New' },
-  { value: 'outreached', label: 'Outreached' },
-  { value: 'responded', label: 'Responded' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'interested', label: 'Interested' },
   { value: 'good_lead', label: 'Good Lead' },
   { value: 'not_interested', label: 'Not Interested' },
-  { value: 'processing', label: 'Processing' },
+  { value: 'converted', label: 'Converted' },
+  { value: 'bounced', label: 'Bounced' },
+  { value: 'invalid', label: 'Invalid' },
 ];
 
 const SOURCE_OPTIONS = [
   { value: '', label: 'All Sources' },
+  { value: 'amazon', label: 'Amazon' },
+  { value: 'flipkart', label: 'Flipkart' },
+  { value: 'meesho', label: 'Meesho' },
+  { value: 'shopsy', label: 'Shopsy' },
   { value: 'google_maps', label: 'Google Maps' },
   { value: 'justdial', label: 'JustDial' },
   { value: 'sulekha', label: 'Sulekha' },
   { value: 'indiamart', label: 'IndiaMart' },
   { value: 'manual', label: 'Manual' },
-];
-
-const CATEGORY_OPTIONS = [
-  { value: '', label: 'All Categories' },
-  { value: 'restaurant', label: 'Restaurant' },
-  { value: 'retail', label: 'Retail' },
-  { value: 'services', label: 'Services' },
-  { value: 'healthcare', label: 'Healthcare' },
-  { value: 'education', label: 'Education' },
-  { value: 'real_estate', label: 'Real Estate' },
-  { value: 'other', label: 'Other' },
 ];
 
 const inputStyle = {
@@ -37,7 +33,7 @@ const inputStyle = {
   background: '#fff', outline: 'none', cursor: 'pointer',
 };
 
-function LeadFilters({ onFilter, initialFilters }) {
+function LeadFilters({ onFilter, initialFilters = {} }) {
   const [filters, setFilters] = useState({
     status: '',
     category: '',
@@ -85,13 +81,13 @@ function LeadFilters({ onFilter, initialFilters }) {
         <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#6b7280', marginBottom: '4px' }}>
           CATEGORY
         </label>
-        <select
+        <input
+          type="text"
+          placeholder="e.g. saree, shoe..."
           value={filters.category}
           onChange={e => handleChange('category', e.target.value)}
-          style={inputStyle}
-        >
-          {CATEGORY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+          style={{ ...inputStyle, width: '160px', cursor: 'text' }}
+        />
       </div>
 
       <div>
@@ -165,8 +161,5 @@ LeadFilters.propTypes = {
   initialFilters: PropTypes.object,
 };
 
-LeadFilters.defaultProps = {
-  initialFilters: {},
-};
 
 export default LeadFilters;

@@ -44,6 +44,7 @@ const scraperJobSchema = new mongoose.Schema(
     completedAt: {
       type: Date,
     },
+    sources: [{ type: String }],
     logs: [
       {
         type: String,

@@ -2,7 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { Zap } from 'lucide-react';
 
-function AuthLayout({ children, title }) {
+function AuthLayout({ children, title = '' }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-12">
       <div className="w-full max-w-md">
@@ -41,8 +41,5 @@ AuthLayout.propTypes = {
   title: PropTypes.string,
 };
 
-AuthLayout.defaultProps = {
-  title: '',
-};
 
 export default AuthLayout;

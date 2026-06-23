@@ -10,6 +10,26 @@ const OutreachLog = require('../models/OutreachLog.model');
 const logger = require('../config/logger');
 const { exportToCSVString } = require('../utils/csvExporter');
 
+// Must match Lead.model.js's `status` enum exactly.
+const VALID_LEAD_STATUSES = ['new', 'processing', 'good_lead', 'not_interested', 'bounced', 'contacted', 'interested', 'converted', 'invalid'];
+
+/**
+ * Builds a Mongo date filter from { from, to } where each side may be a bare
+ * date string ("2026-06-16") or a full ISO datetime. Bare dates need the
+ * `to` side pushed to end-of-day (23:59:59.999) — otherwise `new Date("2026-06-16")`
+ * parses to midnight UTC and `$lte` excludes nearly the entire day, silently
+ * returning zero results for "give me today's leads".
+ */
+function buildDateFilter({ from, to } = {}) {
+  const filter = {};
+  if (from) filter.$gte = new Date(from);
+  if (to) {
+    const isBareDate = /^\d{4}-\d{2}-\d{2}$/.test(to);
+    filter.$lte = isBareDate ? new Date(to + 'T23:59:59.999Z') : new Date(to);
+  }
+  return filter;
+}
+
 class LeadService {
   /**
    * Query leads with optional filters and cursor-based pagination.
@@ -30,9 +50,7 @@ class LeadService {
     if (filters.city) query.city = new RegExp(filters.city, 'i');
 
     if (filters.dateRange) {
-      const dateFilter = {};
-      if (filters.dateRange.from) dateFilter.$gte = new Date(filters.dateRange.from);
-      if (filters.dateRange.to) dateFilter.$lte = new Date(filters.dateRange.to);
+      const dateFilter = buildDateFilter(filters.dateRange);
       if (Object.keys(dateFilter).length > 0) query.createdAt = dateFilter;
     }
 
@@ -90,8 +108,7 @@ class LeadService {
    * @returns {Promise<Object>}
    */
   async updateLeadStatus(id, status) {
-    const validStatuses = ['new', 'processing', 'good_lead', 'not_interested', 'bounced', 'contacted', 'interested', 'converted', 'invalid'];
-    if (!validStatuses.includes(status)) {
+    if (!VALID_LEAD_STATUSES.includes(status)) {
       const err = new Error('Invalid lead status: ' + status);
       err.statusCode = 400;
       throw err;
@@ -189,9 +206,7 @@ class LeadService {
     if (filters.source) query.source = filters.source;
     if (filters.city) query.city = new RegExp(filters.city, 'i');
     if (filters.dateRange) {
-      const dateFilter = {};
-      if (filters.dateRange.from) dateFilter.$gte = new Date(filters.dateRange.from);
-      if (filters.dateRange.to) dateFilter.$lte = new Date(filters.dateRange.to);
+      const dateFilter = buildDateFilter(filters.dateRange);
       if (Object.keys(dateFilter).length > 0) query.createdAt = dateFilter;
     }
 

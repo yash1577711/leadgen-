@@ -5,7 +5,7 @@ import { formatDistanceToNow, parseISO } from 'date-fns';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
-const STATUS_LIST = ['new', 'outreached', 'responded', 'good_lead', 'not_interested', 'processing'];
+const STATUS_LIST = ['new', 'processing', 'contacted', 'interested', 'good_lead', 'not_interested', 'converted', 'bounced', 'invalid'];
 
 function SortIcon({ dir }) {
   if (!dir) return <span style={{ color: '#d1d5db', marginLeft: 4 }}>⇅</span>;
@@ -16,7 +16,7 @@ function timeAgo(d) {
   try { return formatDistanceToNow(parseISO(d), { addSuffix: true }); } catch { return d || '—'; }
 }
 
-function LeadTable({ leads, loading, onStatusChange, onDelete, onBulkDelete }) {
+function LeadTable({ leads = [], loading = false, onStatusChange = () => {}, onDelete = () => {}, onBulkDelete = () => {} }) {
   const [sortKey, setSortKey] = useState('createdAt');
   const [sortDir, setSortDir] = useState('desc');
   const [page, setPage] = useState(1);
@@ -280,13 +280,5 @@ LeadTable.propTypes = {
   onBulkDelete:   PropTypes.func,
 };
 
-LeadTable.defaultProps = {
-  leads: [],
-  loading: false,
-  filters: {},
-  onStatusChange: () => {},
-  onDelete: () => {},
-  onBulkDelete: () => {},
-};
 
 export default LeadTable;

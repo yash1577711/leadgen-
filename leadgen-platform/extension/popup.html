@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LeadGen WA Sender</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <span class="logo">📲</span>
+      <span class="title">LeadGen WA Sender</span>
+      <span id="statusDot" class="dot dot-grey"></span>
+    </div>
+
+    <!-- Login form (shown when not logged in) -->
+    <div id="loginSection">
+      <div class="field">
+        <label>Server URL</label>
+        <input id="serverUrl" type="text" placeholder="http://103.118.183.166" />
+      </div>
+      <div class="field">
+        <label>Email</label>
+        <input id="email" type="email" placeholder="cruzendev@gmail.com" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input id="password" type="password" placeholder="••••••••" />
+      </div>
+      <button id="loginBtn" class="btn btn-primary">Login</button>
+      <div id="loginError" class="error-msg"></div>
+    </div>
+
+    <!-- Main panel (shown when logged in) -->
+    <div id="mainSection" class="hidden">
+      <div id="statusBar" class="status-bar status-idle">
+        <span id="statusText">Idle</span>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-value" id="statPending">—</div>
+          <div class="stat-label">Pending</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="statSent">0</div>
+          <div class="stat-label">Sent</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="statReplies">0</div>
+          <div class="stat-label">Replies</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="statFailed">0</div>
+          <div class="stat-label">Failed</div>
+        </div>
+      </div>
+
+      <div id="currentPhone" class="current-phone hidden">
+        Sending to: <strong id="currentPhoneVal"></strong>
+      </div>
+
+      <div class="btn-row">
+        <button id="startBtn" class="btn btn-green">▶ Start</button>
+        <button id="stopBtn"  class="btn btn-red hidden">■ Stop</button>
+      </div>
+
+      <div class="note">
+        Keep WhatsApp Web open in Chrome.<br>
+        Sends 1 msg every 45–105s (anti-ban).
+      </div>
+
+      <button id="logoutBtn" class="btn btn-ghost">Logout</button>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

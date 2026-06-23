@@ -39,7 +39,7 @@ function Field({ label, value, href }) {
   );
 }
 
-function LeadDetailModal({ lead, open, onClose, onStatusChange }) {
+function LeadDetailModal({ lead = null, open, onClose, onStatusChange = () => {} }) {
   const [status, setStatus] = useState(lead?.status || 'new');
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState('');
@@ -243,9 +243,5 @@ LeadDetailModal.propTypes = {
   onStatusChange: PropTypes.func,
 };
 
-LeadDetailModal.defaultProps = {
-  lead:           null,
-  onStatusChange: () => {},
-};
 
 export default LeadDetailModal;

@@ -23,6 +23,10 @@ const outreachRouter  = require('./outreach.routes');
 const campaignRouter  = require('./campaign.routes');
 const analyticsRouter = require('./analytics.routes');
 const dashboardRouter = require('./dashboard.routes');
+const settingsRouter  = require('./settings.routes');
+const whatsappRouter  = require('./whatsapp.routes');
+const extensionRouter = require('./extension.routes');
+const adminRouter     = require('./admin.routes');
 
 const router = express.Router();
 
@@ -49,5 +53,9 @@ router.use('/outreach',   outreachRouter);
 router.use('/campaigns',  campaignRouter);
 router.use('/analytics',  analyticsRouter);
 router.use('/dashboard',  dashboardRouter);
+router.use('/settings',   settingsRouter);
+router.use('/whatsapp',   whatsappRouter);
+router.use('/extension',  extensionRouter);
+router.use('/admin',      adminRouter);
 
 module.exports = router;

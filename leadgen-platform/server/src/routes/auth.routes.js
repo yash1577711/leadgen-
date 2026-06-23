@@ -34,7 +34,7 @@ const loginSchema = Joi.object({
 });
 
 const refreshTokenSchema = Joi.object({
-  refreshToken: Joi.string().required(),
+  refreshToken: Joi.string().optional(),   // optional — server also reads httpOnly cookie
 });
 
 // ─── Cookie helper ────────────────────────────────────────────────────────────
@@ -163,7 +163,7 @@ router.get(
     try {
       const User = require('../models/User.model');
       const user = await User.findById(req.user.id)
-        .select('-password -__v')
+        .select('-password -__v -platformSettings -blocklist')
         .lean();
 
       if (!user) {

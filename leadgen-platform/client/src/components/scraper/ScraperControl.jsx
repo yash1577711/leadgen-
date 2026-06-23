@@ -1,133 +1,136 @@
-import React, { useState } from 'react';
 import PropTypes from 'prop-types';
+import { Play, Square, RotateCcw, Loader2, Zap } from 'lucide-react';
 
-function ScraperControl({ running, progress, scraped, target, onStart, onStop, onTargetChange }) {
-  const [localTarget, setLocalTarget] = useState(target || 500);
+export default function ScraperControl({
+  scraperRunning = false,
+  loading        = false,
+  stats          = {},
+  enabledSources = [],
+  ecomConfig     = {},
+  onStart        = () => {},
+  onStop         = () => {},
+  onForceRestart = () => {},
+}) {
+  const newToday    = stats.newToday    || 0;
+  const rawScraped  = stats.rawScraped  || 0;
+  const pct         = stats.progress    || 0;
+  const activeSource = stats.activeSource || '';
 
-  const pct = target > 0 ? Math.min(100, Math.round((scraped / target) * 100)) : 0;
-
-  function handleStart() {
-    onStart({ dailyTarget: localTarget });
-  }
+  const hasDirectorySources = enabledSources.length > 0;
+  const hasEcomSource = Object.values(ecomConfig).some(
+    (c) => c.enabled && Array.isArray(c.categories) && c.categories.length > 0
+  );
+  const canStart = hasDirectorySources || hasEcomSource;
 
   return (
-    <div style={{
-      background: '#fff', borderRadius: '14px', padding: '24px',
-      border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+    <div className="card p-5 flex flex-col gap-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <div>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#111827' }}>
-            Scraper Control
-          </h3>
-          <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#9ca3af' }}>
-            {running ? 'Scraper is running…' : 'Scraper is idle'}
+          <h3 className="font-semibold text-gray-900 text-sm">Scraper Control</h3>
+          <p className="text-xs text-gray-400 mt-0.5">
+            {scraperRunning
+              ? activeSource
+                ? `Running — ${activeSource}`
+                : 'Running…'
+              : 'Idle — configure sources below then start'}
           </p>
         </div>
-        <div style={{
-          width: '12px', height: '12px', borderRadius: '50%',
-          background: running ? '#22c55e' : '#d1d5db',
-          boxShadow: running ? '0 0 0 4px rgba(34,197,94,0.2)' : 'none',
-          animation: running ? 'pulse 1.5s infinite' : 'none',
-        }} />
-      </div>
-
-      {/* Daily target */}
-      <div style={{ marginBottom: '20px' }}>
-        <label style={{
-          display: 'block', fontSize: '12px', fontWeight: '600',
-          color: '#6b7280', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em',
-        }}>
-          Daily Target
-        </label>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <input
-            type="number"
-            value={localTarget}
-            min={10}
-            max={10000}
-            disabled={running}
-            onChange={e => {
-              setLocalTarget(Number(e.target.value));
-              onTargetChange(Number(e.target.value));
-            }}
-            style={{
-              width: '120px', padding: '10px 14px', border: '1px solid #d1d5db',
-              borderRadius: '8px', fontSize: '15px', fontWeight: '600', color: '#111827',
-              background: running ? '#f9fafb' : '#fff',
-            }}
-          />
-          <span style={{ fontSize: '13px', color: '#9ca3af' }}>leads per day</span>
-        </div>
-      </div>
-
-      {/* Progress */}
-      {(running || scraped > 0) && (
-        <div style={{ marginBottom: '20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-            <span style={{ fontSize: '13px', color: '#6b7280' }}>
-              {scraped.toLocaleString()} / {target.toLocaleString()} leads
-            </span>
-            <span style={{ fontSize: '13px', fontWeight: '700', color: '#3b82f6' }}>{pct}%</span>
-          </div>
-          <div style={{ height: '10px', background: '#f3f4f6', borderRadius: '99px', overflow: 'hidden' }}>
-            <div style={{
-              height: '100%', borderRadius: '99px',
-              background: 'linear-gradient(90deg, #3b82f6, #6366f1)',
-              width: pct + '%',
-              transition: 'width 0.5s ease',
-            }} />
-          </div>
-          {progress?.message && (
-            <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#9ca3af' }}>
-              {progress.message}
-            </p>
+        {/* Live pulse indicator */}
+        <span className="relative flex h-3 w-3">
+          {scraperRunning && (
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
           )}
+          <span className={`relative inline-flex rounded-full h-3 w-3 ${scraperRunning ? 'bg-green-500' : 'bg-gray-300'}`} />
+        </span>
+      </div>
+
+      {/* Progress bar — only visible when running or has made progress */}
+      {(scraperRunning || rawScraped > 0) && (
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs text-gray-500">
+            <span>{newToday.toLocaleString()} new · {rawScraped.toLocaleString()} scraped</span>
+            <span className="font-semibold text-blue-600">{Math.round(pct)}%</span>
+          </div>
+          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${Math.min(100, Math.max(0, pct))}%`,
+                background: 'linear-gradient(90deg, #3b82f6, #6366f1)',
+              }}
+            />
+          </div>
         </div>
       )}
 
-      {/* Start / Stop button */}
-      <button
-        onClick={running ? onStop : handleStart}
-        style={{
-          width: '100%', padding: '14px', borderRadius: '10px', border: 'none',
-          fontSize: '15px', fontWeight: '700', cursor: 'pointer',
-          background: running
-            ? 'linear-gradient(135deg, #ef4444, #dc2626)'
-            : 'linear-gradient(135deg, #3b82f6, #2563eb)',
-          color: '#fff',
-          boxShadow: running
-            ? '0 4px 12px rgba(220,38,38,0.3)'
-            : '0 4px 12px rgba(59,130,246,0.3)',
-          transition: 'all 0.15s',
-        }}
-        onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
-        onMouseLeave={e => e.currentTarget.style.transform = ''}
-      >
-        {running ? '⬛  Stop Scraper' : '▶  Start Scraper'}
-      </button>
+      {/* No-source warning */}
+      {!scraperRunning && !canStart && (
+        <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          Select at least one directory source above or enable an e-commerce platform with a category.
+        </p>
+      )}
+
+      {/* Buttons */}
+      <div className="flex flex-col gap-2">
+        {scraperRunning ? (
+          <button
+            onClick={onStop}
+            disabled={loading}
+            className="btn btn-danger w-full gap-2"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Square className="w-4 h-4" />}
+            Stop Scraper
+          </button>
+        ) : (
+          <button
+            onClick={onStart}
+            disabled={loading || !canStart}
+            className="btn btn-primary w-full gap-2"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            Start Scraper
+          </button>
+        )}
+
+        <button
+          onClick={onForceRestart}
+          disabled={loading}
+          className="btn btn-outline btn-sm w-full gap-1.5 text-gray-500"
+          title="Clear today's progress and re-run all sources from scratch"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          Force Restart (clear today)
+        </button>
+      </div>
+
+      {/* Source summary pills */}
+      <div className="flex flex-wrap gap-1.5">
+        {enabledSources.map((s) => (
+          <span key={s} className="badge badge-primary text-xs">{s.replace('_', ' ')}</span>
+        ))}
+        {Object.entries(ecomConfig)
+          .filter(([, c]) => c.enabled && c.categories?.length > 0)
+          .map(([id]) => (
+            <span key={id} className="badge badge-muted text-xs flex items-center gap-1">
+              <Zap className="w-2.5 h-2.5" />{id}
+            </span>
+          ))}
+        {!canStart && (
+          <span className="text-xs text-gray-400 italic">no sources selected</span>
+        )}
+      </div>
     </div>
   );
 }
 
 ScraperControl.propTypes = {
-  running:        PropTypes.bool,
-  progress:       PropTypes.shape({ message: PropTypes.string }),
-  scraped:        PropTypes.number,
-  target:         PropTypes.number,
+  scraperRunning: PropTypes.bool,
+  loading:        PropTypes.bool,
+  stats:          PropTypes.object,
+  enabledSources: PropTypes.arrayOf(PropTypes.string),
+  ecomConfig:     PropTypes.object,
   onStart:        PropTypes.func,
   onStop:         PropTypes.func,
-  onTargetChange: PropTypes.func,
+  onForceRestart: PropTypes.func,
 };
-
-ScraperControl.defaultProps = {
-  running:        false,
-  progress:       null,
-  scraped:        0,
-  target:         500,
-  onStart:        () => {},
-  onStop:         () => {},
-  onTargetChange: () => {},
-};
-
-export default ScraperControl;

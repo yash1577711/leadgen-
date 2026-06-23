@@ -22,6 +22,7 @@ const router = express.Router();
 
 // ─── Joi schemas ──────────────────────────────────────────────────────────────
 
+// Must match Lead.model.js's `status` enum exactly.
 const updateStatusSchema = Joi.object({
   status: Joi.string()
     .valid(
@@ -49,19 +50,19 @@ const bulkDeleteSchema = Joi.object({
 
 /**
  * GET /
- * Query params: status, category, source, city, from, to, page, limit, sortBy, sortOrder
+ * Query params: status, category, source, city, dateFrom, dateTo, page, limit, sortBy, sortOrder
  */
 router.get('/', authMiddleware, async (req, res, next) => {
   try {
     const {
       status, category, source, city,
-      from, to,
+      dateFrom, dateTo,
       page, limit, sortBy, sortOrder,
     } = req.query;
 
     const filters = {
       status, category, source, city,
-      dateRange: (from || to) ? { from, to } : undefined,
+      dateRange: (dateFrom || dateTo) ? { from: dateFrom, to: dateTo } : undefined,
     };
 
     const pagination = { page, limit, sortBy, sortOrder };
@@ -95,16 +96,16 @@ router.get('/stats/today', authMiddleware, async (req, res, next) => {
 
 /**
  * GET /export/csv
- * Query params: status, category, source, city, from, to
+ * Query params: status, category, source, city, dateFrom, dateTo
  * Streams a CSV file back as an attachment.
  */
 router.get('/export/csv', authMiddleware, async (req, res, next) => {
   try {
-    const { status, category, source, city, from, to } = req.query;
+    const { status, category, source, city, dateFrom, dateTo } = req.query;
 
     const filters = {
       status, category, source, city,
-      dateRange: (from || to) ? { from, to } : undefined,
+      dateRange: (dateFrom || dateTo) ? { from: dateFrom, to: dateTo } : undefined,
     };
 
     const csvString = await leadService.exportToCSV(filters);
@@ -170,6 +171,29 @@ router.delete('/:id', authMiddleware, async (req, res, next) => {
       success: true,
       message: 'Lead deleted.',
       data: result,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /bulk-status
+ * Body: { status: string, newStatus: string }
+ * Updates all leads with the given `status` to `newStatus`.
+ */
+router.post('/bulk-status', authMiddleware, async (req, res, next) => {
+  try {
+    const { status, newStatus } = req.body;
+    if (!status || !newStatus) {
+      return res.status(400).json({ success: false, message: '`status` and `newStatus` are required.' });
+    }
+    const Lead = require('../models/Lead.model');
+    const result = await Lead.updateMany({ status }, { $set: { status: newStatus } });
+    return res.status(200).json({
+      success: true,
+      message: `${result.modifiedCount} lead(s) updated to "${newStatus}".`,
+      data: { modifiedCount: result.modifiedCount },
     });
   } catch (err) {
     return next(err);

@@ -38,12 +38,14 @@ const redisConnection = {
 };
 
 // ---------------------------------------------------------------------------
+// Socket.io accessor (global.io set by app.js)
+// ---------------------------------------------------------------------------
+function emitSocketEvent(event, payload) {
+  if (global.io) global.io.emit(event, payload);
+}
+
+// ---------------------------------------------------------------------------
 // Lazy-load channel services (avoids circular requires at boot time)
-// Expected paths (relative to this file):
-//   ../../outreach/SMSService
-//   ../../outreach/EmailService
-//   ../../outreach/WhatsAppService
-//   ../../ai/MessageGenerator  (or similar)
 // ---------------------------------------------------------------------------
 function getSMSService() {
   return require('../../outreach/SMSService');
@@ -51,8 +53,8 @@ function getSMSService() {
 function getEmailService() {
   return require('../../outreach/EmailService');
 }
-function getWhatsAppService() {
-  return require('../../outreach/WhatsAppService');
+function getWatiService() {
+  return require('../../outreach/WatiService');
 }
 function getMessageGenerator() {
   return require('../../ai/MessageGenerator');
@@ -101,23 +103,20 @@ async function processOutreachJob(job) {
     // 3. Send via the appropriate channel service
     if (channel === 'sms') {
       const SMSService = getSMSService();
-      const to = lead.whatsapp || lead.phone;
+      const to = lead.phone || lead.whatsapp;
       if (!to) throw new Error('Lead has no phone number for SMS');
-      sentResult = await SMSService.send({ to, message, lead });
+      sentResult = await SMSService.sendSMS(to, message);
     } else if (channel === 'email') {
       const EmailService = getEmailService();
       if (!lead.email) throw new Error('Lead has no email address');
-      sentResult = await EmailService.send({
-        to: lead.email,
-        subject,
-        message,
-        lead,
-      });
+      sentResult = await EmailService.sendEmail(lead.email, subject, message);
     } else if (channel === 'whatsapp') {
-      const WhatsAppService = getWhatsAppService();
+      const WatiService = getWatiService();
       const to = lead.whatsapp || lead.phone;
       if (!to) throw new Error('Lead has no WhatsApp / phone number');
-      sentResult = await WhatsAppService.send({ to, message, lead });
+      sentResult = await WatiService.sendMessage(to, message, {
+        userName: lead.businessName || 'Customer',
+      });
     } else {
       throw new Error('Unknown outreach channel: ' + channel);
     }
@@ -132,11 +131,22 @@ async function processOutreachJob(job) {
     // 5. Update lead counters
     lead.outreachAttempts = (lead.outreachAttempts || 0) + 1;
     lead.lastOutreachAt = new Date();
-    if (lead.status === 'new') lead.status = 'contacted';
+    // 'processing' is set by OutreachOrchestrator the instant jobs are queued
+    // (before any channel has actually sent) — must also clear it here, or
+    // the lead stays stuck on 'processing' forever despite a successful send.
+    if (lead.status === 'new' || lead.status === 'processing') lead.status = 'contacted';
     if (!lead.outreachLogs.includes(outreachLog._id)) {
       lead.outreachLogs.push(outreachLog._id);
     }
     await lead.save();
+
+    // Emit real-time notification
+    emitSocketEvent('outreach:sent', {
+      channel,
+      to:   job.data.to || lead.phone || lead.email,
+      leadId,
+      campaignId,
+    });
 
     logger.info('Outreach job completed', {
       jobId: job.id,
@@ -178,6 +188,14 @@ async function processOutreachJob(job) {
       logger.error('Failed to persist outreach failure to DB', { error: dbErr.message });
     }
 
+    // Emit real-time failure notification so the UI can surface it
+    emitSocketEvent('outreach:failed', {
+      channel,
+      leadId,
+      campaignId,
+      error: err.message,
+    });
+
     // Re-throw so BullMQ marks job as failed and triggers retries
     throw err;
   }
@@ -206,13 +224,37 @@ outreachWorker.on('completed', (job, returnValue) => {
   logger.info('Outreach worker: job completed', { jobId: job.id, returnValue });
 });
 
-outreachWorker.on('failed', (job, err) => {
+outreachWorker.on('failed', async (job, err) => {
   logger.error('Outreach worker: job failed', {
     jobId: job ? job.id : 'unknown',
     leadId: job ? job.data.leadId : null,
     channel: job ? job.data.channel : null,
     error: err.message,
   });
+
+  // When a WhatsApp (Wati) job exhausts all retry attempts, reset the lead
+  // back to 'new' so the next bulk-outreach run can pick it up again.
+  // Only reset if the lead is still 'processing' — if it's already 'contacted'
+  // another channel (email/SMS) already got through and we leave it alone.
+  if (job && job.data.channel === 'whatsapp') {
+    const attemptsExhausted = job.attemptsMade >= (job.opts.attempts || 1);
+    if (attemptsExhausted) {
+      try {
+        const lead = await Lead.findById(job.data.leadId);
+        if (lead && lead.status === 'processing') {
+          lead.status = 'new';
+          await lead.save();
+          logger.info('WhatsApp send failed — lead reset to new for future retry', {
+            leadId: lead._id,
+          });
+        }
+      } catch (resetErr) {
+        logger.error('Failed to reset lead status after WhatsApp failure', {
+          error: resetErr.message,
+        });
+      }
+    }
+  }
 });
 
 outreachWorker.on('error', (err) => {

@@ -10,7 +10,7 @@ const STATUS_CONFIG = {
   failed:    { label: 'Failed',    bg: '#fee2e2', color: '#dc2626', dot: '#ef4444' },
 };
 
-function CampaignCard({ campaign, onPause, onResume, onDelete, onViewDetails }) {
+function CampaignCard({ campaign, onPause = () => {}, onResume = () => {}, onDelete = () => {}, onViewDetails = () => {} }) {
   const [hover, setHover] = useState(false);
   const s = STATUS_CONFIG[campaign.status] || STATUS_CONFIG.draft;
   const { sent = 0, delivered = 0, responded = 0, target = 0 } = campaign.stats || {};
@@ -173,11 +173,5 @@ CampaignCard.propTypes = {
   onViewDetails: PropTypes.func,
 };
 
-CampaignCard.defaultProps = {
-  onPause:       () => {},
-  onResume:      () => {},
-  onDelete:      () => {},
-  onViewDetails: () => {},
-};
 
 export default CampaignCard;

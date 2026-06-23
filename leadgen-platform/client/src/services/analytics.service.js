@@ -3,27 +3,28 @@ import api from './api';
 const AnalyticsService = {
   getFunnelData: async () => {
     const res = await api.get('/analytics/funnel');
-    return res.data;
+    return res.data?.data || [];
   },
-  getDuplicateTrend: async (days = 30) => {
+  getDuplicateTrend: async (days = 14) => {
     const res = await api.get(`/analytics/duplicate-trend?days=${days}`);
-    return res.data;
+    return res.data?.data || [];
   },
   getSourcePerformance: async () => {
     const res = await api.get('/analytics/source-performance');
-    return res.data;
+    // Server returns { data: { performance: [...] } }
+    return res.data?.data?.performance || [];
   },
   getCategoryPerformance: async () => {
     const res = await api.get('/analytics/category-performance');
-    return res.data;
+    return res.data?.data?.performance || [];
   },
   getResponseTimeDistribution: async () => {
     const res = await api.get('/analytics/response-time');
-    return res.data;
+    return res.data?.data || [];
   },
   getOverview: async () => {
     const res = await api.get('/analytics/overview');
-    return res.data;
+    return res.data?.data || {};
   },
 };
 

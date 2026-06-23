@@ -31,12 +31,12 @@ const buildHandler = (message) => (req, res) => {
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,
-  standardHeaders: true,  // Return RateLimit-* headers (RFC 6585)
-  legacyHeaders: false,   // Disable X-RateLimit-* headers
+  max: 2000,               // Dashboard makes 5-8 concurrent requests; 2000 is ample for dev
+  standardHeaders: true,
+  legacyHeaders: false,
   message: 'Too many requests. Please try again after 15 minutes.',
   handler: buildHandler('Too many requests. Please try again after 15 minutes.'),
-  skipSuccessfulRequests: false,
+  skipSuccessfulRequests: true, // Only failed requests count against the limit
 });
 
 // ─── Auth limiter (stricter) ──────────────────────────────────────────────────
@@ -52,15 +52,17 @@ const authLimiter = rateLimit({
 });
 
 // ─── Scraper limiter ──────────────────────────────────────────────────────────
+// Only blocks actual abuse (rapid hammering). Normal use: 1 start per day.
+// Successful starts don't count — only errors/rejected attempts accumulate.
 
 const scraperLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 5,
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  message: 'Scraper rate limit exceeded. Please try again after 1 minute.',
-  handler: buildHandler('Scraper rate limit exceeded. Please try again after 1 minute.'),
-  skipSuccessfulRequests: false,
+  message: 'Too many scraper requests. Please wait a few minutes.',
+  handler: buildHandler('Too many scraper requests. Please wait a few minutes.'),
+  skipSuccessfulRequests: true,
 });
 
 module.exports = { apiLimiter, authLimiter, scraperLimiter };

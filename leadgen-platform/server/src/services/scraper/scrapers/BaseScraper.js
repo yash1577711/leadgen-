@@ -66,8 +66,13 @@ class BaseScraper {
 
     const headless = process.env.SCRAPER_HEADLESS !== 'false';
 
+    // Stagger browser launches to prevent "Requesting main frame too early"
+    // when multiple scrapers start concurrently (especially alongside WhatsApp Chrome).
+    await new Promise((r) => setTimeout(r, 1500));
+
     this.browser = await puppeteer.launch({
       headless,
+      protocolTimeout: 120_000,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
@@ -75,8 +80,13 @@ class BaseScraper {
         '--disable-accelerated-2d-canvas',
         '--no-first-run',
         '--no-zygote',
-        '--single-process',
         '--disable-gpu',
+        '--disable-crash-reporter',
+        '--disable-crashpad',
+        '--window-size=1280,800',
+        '--disable-blink-features=AutomationControlled',
+        '--disable-infobars',
+        '--lang=en-IN,en',
       ],
     });
 
@@ -84,17 +94,24 @@ class BaseScraper {
     return this.browser;
   }
 
-  /** Closes the browser if open. */
+  /** Closes the browser if open, force-killing the Chrome process if needed. */
   async closeBrowser() {
-    if (this.browser) {
-      try {
-        await this.browser.close();
-      } catch (_) {
-        // Ignore close errors
-      }
-      this.browser = null;
-      logger.debug('[BaseScraper] Browser closed', { source: this.sourceName });
+    if (!this.browser) return;
+    const proc = this.browser.process();
+    try {
+      await Promise.race([
+        this.browser.close(),
+        new Promise((r) => setTimeout(r, 5000)), // 5s grace period
+      ]);
+    } catch (_) {}
+    // Force-kill the Chrome process group regardless of whether close() worked.
+    // This prevents zombie Chrome processes when browser.close() silently fails
+    // (e.g. when Chrome is frozen due to memory pressure or a hung page).
+    if (proc && !proc.killed) {
+      try { proc.kill('SIGKILL'); } catch (_) {}
     }
+    this.browser = null;
+    logger.debug('[BaseScraper] Browser closed', { source: this.sourceName });
   }
 
   /**

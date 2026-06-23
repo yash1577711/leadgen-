@@ -15,7 +15,7 @@ function Field({ label, value }) {
 
 Field.propTypes = { label: PropTypes.string, value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]) };
 
-function LeadCard({ lead, onStatusChange, onDelete, onViewDetail }) {
+function LeadCard({ lead, onStatusChange = () => {}, onDelete = () => {}, onViewDetail = () => {} }) {
   const [hover, setHover] = useState(false);
 
   function timeAgo(d) {
@@ -127,10 +127,5 @@ LeadCard.propTypes = {
   onViewDetail:   PropTypes.func,
 };
 
-LeadCard.defaultProps = {
-  onStatusChange: () => {},
-  onDelete:       () => {},
-  onViewDetail:   () => {},
-};
 
 export default LeadCard;

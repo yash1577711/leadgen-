@@ -23,13 +23,13 @@ function ConfirmDialog({
   open,
   onOpenChange,
   title,
-  description,
-  confirmLabel,
-  cancelLabel,
-  onConfirm,
-  onCancel,
-  variant,
-  isLoading,
+  description = '',
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  onConfirm = null,
+  onCancel = null,
+  variant = 'danger',
+  isLoading = false,
 }) {
   const styles = VARIANT_STYLES[variant] || VARIANT_STYLES.info;
 
@@ -143,14 +143,5 @@ ConfirmDialog.propTypes = {
   isLoading: PropTypes.bool,
 };
 
-ConfirmDialog.defaultProps = {
-  description: '',
-  confirmLabel: 'Confirm',
-  cancelLabel: 'Cancel',
-  onConfirm: null,
-  onCancel: null,
-  variant: 'danger',
-  isLoading: false,
-};
 
 export default ConfirmDialog;

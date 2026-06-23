@@ -1,13 +1,19 @@
-import React from 'react';
-import PropTypes from 'prop-types';
+import React, { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import useAuthStore from '../store/authStore.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageLayout from '../components/layout/PageLayout.jsx';
+import { initSocket } from '../lib/socket.js';
 
-function ProtectedRoute({ title }) {
-  const { isAuthenticated, isLoading } = useAuthStore();
+function ProtectedRoute() {
+  const { isAuthenticated, isLoading, token } = useAuthStore();
   const location = useLocation();
+
+  useEffect(() => {
+    if (isAuthenticated && token) {
+      initSocket(token);
+    }
+  }, [isAuthenticated, token]);
 
   if (isLoading) {
     return (
@@ -22,18 +28,10 @@ function ProtectedRoute({ title }) {
   }
 
   return (
-    <PageLayout title={title}>
+    <PageLayout>
       <Outlet />
     </PageLayout>
   );
 }
-
-ProtectedRoute.propTypes = {
-  title: PropTypes.string,
-};
-
-ProtectedRoute.defaultProps = {
-  title: '',
-};
 
 export default ProtectedRoute;

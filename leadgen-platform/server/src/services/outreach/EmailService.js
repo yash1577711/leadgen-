@@ -3,9 +3,18 @@
 /**
  * EmailService
  *
- * Sends emails via Gmail using Nodemailer with OAuth2.
- * Credentials are loaded from environment variables:
- *   EMAIL_USER, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
+ * Sends emails via Gmail using Nodemailer.
+ *
+ * Auth strategy (in priority order):
+ *   1. Gmail App Password — set GMAIL_APP_PASSWORD in .env
+ *      Simpler; no OAuth token expiry issues.
+ *      Generate at: Google Account → Security → 2-Step Verification → App Passwords
+ *
+ *   2. Gmail OAuth2 — set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
+ *      Legacy; tokens can expire after ~6 months of inactivity.
+ *
+ * Common env vars for both:
+ *   EMAIL_USER – the Gmail address used as "From"
  */
 
 const nodemailer = require('nodemailer');
@@ -21,32 +30,52 @@ class EmailService {
   // Transporter setup
   // ---------------------------------------------------------------------------
 
-  /**
-   * Lazily creates the Nodemailer transporter with Gmail OAuth2.
-   * Re-uses the same transporter instance across calls.
-   *
-   * @returns {import('nodemailer').Transporter}
-   */
   _getTransporter() {
     if (this._transporter) return this._transporter;
 
-    this._transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        type:         'OAuth2',
-        user:         env.EMAIL_USER,
-        clientId:     env.GMAIL_CLIENT_ID,
-        clientSecret: env.GMAIL_CLIENT_SECRET,
-        refreshToken: env.GMAIL_REFRESH_TOKEN,
-      },
-    });
+    if (env.GMAIL_APP_PASSWORD) {
+      // Strategy 1: App Password (SMTP with plain auth)
+      this._transporter = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: 587,
+        secure: false,
+        auth: {
+          user: env.EMAIL_USER,
+          pass: env.GMAIL_APP_PASSWORD,
+        },
+        tls: { rejectUnauthorized: false },
+      });
+      logger.info('[EmailService] Using Gmail App Password (SMTP)');
 
-    // Verify connection on first creation (non-blocking - log only)
+    } else if (env.GMAIL_CLIENT_ID && env.GMAIL_REFRESH_TOKEN) {
+      // Strategy 2: OAuth2
+      this._transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          type:         'OAuth2',
+          user:         env.EMAIL_USER,
+          clientId:     env.GMAIL_CLIENT_ID,
+          clientSecret: env.GMAIL_CLIENT_SECRET,
+          refreshToken: env.GMAIL_REFRESH_TOKEN,
+        },
+      });
+      logger.info('[EmailService] Using Gmail OAuth2');
+
+    } else {
+      throw new Error(
+        '[EmailService] No email credentials configured. ' +
+        'Set GMAIL_APP_PASSWORD (recommended) or GMAIL_CLIENT_ID + GMAIL_REFRESH_TOKEN in .env'
+      );
+    }
+
+    // Verify connection on first creation (non-blocking)
     this._transporter.verify((err) => {
       if (err) {
         logger.error('[EmailService] Transporter verification failed', { error: err.message });
+        // Force re-creation next call
+        this._transporter = null;
       } else {
-        logger.info('[EmailService] Gmail OAuth2 transporter ready');
+        logger.info('[EmailService] Email transporter ready');
       }
     });
 
@@ -58,25 +87,27 @@ class EmailService {
   // ---------------------------------------------------------------------------
 
   /**
-   * Sends an HTML email.
-   *
-   * @param {string} to       - Recipient email address
-   * @param {string} subject  - Email subject line
-   * @param {string} html     - HTML body of the email
-   * @param {object} [opts]   - Optional overrides (cc, bcc, replyTo, attachments)
-   * @returns {Promise<{messageId: string, response: string}>}
+   * @param {string} to
+   * @param {string} subject
+   * @param {string} html   – HTML body (plain text is also sent as fallback)
+   * @param {object} [opts] – cc, bcc, replyTo, attachments
    */
   async sendEmail(to, subject, html, opts = {}) {
     if (!to || !subject || !html) {
       throw new Error('[EmailService] sendEmail requires to, subject, and html');
     }
 
+    if (!env.EMAIL_USER) {
+      throw new Error('[EmailService] EMAIL_USER is not configured');
+    }
+
     const mailOptions = Object.assign(
       {
-        from:    '"LeadGen Platform" <' + env.EMAIL_USER + '>',
+        from:    `"LeadGen Platform" <${env.EMAIL_USER}>`,
         to,
         subject,
         html,
+        text:    html.replace(/<[^>]+>/g, ''),
       },
       opts
     );
@@ -102,14 +133,22 @@ class EmailService {
         error: err.message,
       });
 
-      // Classify common errors for the caller
-      if (err.responseCode === 550 || (err.message && err.message.includes('550'))) {
+      // Reset transporter so next call re-creates it (handles expired tokens)
+      if (
+        err.message?.toLowerCase().includes('invalid login') ||
+        err.message?.toLowerCase().includes('invalid credentials') ||
+        err.message?.toLowerCase().includes('token') ||
+        err.responseCode === 535
+      ) {
+        this._transporter = null;
+        throw new Error('[EmailService] Gmail authentication failed — check GMAIL_APP_PASSWORD or OAuth credentials in .env');
+      }
+
+      if (err.responseCode === 550 || err.message?.includes('550')) {
         throw new Error('[EmailService] Recipient address rejected (550): ' + to);
       }
-      if (err.message && err.message.toLowerCase().includes('invalid login')) {
-        throw new Error('[EmailService] Gmail OAuth2 authentication failed - check credentials');
-      }
-      if (err.message && err.message.toLowerCase().includes('quota')) {
+
+      if (err.message?.toLowerCase().includes('quota')) {
         throw new Error('[EmailService] Gmail daily sending quota exceeded');
       }
 
@@ -118,13 +157,13 @@ class EmailService {
   }
 
   // ---------------------------------------------------------------------------
-  // Utility
+  // Status helpers
   // ---------------------------------------------------------------------------
 
-  /**
-   * Resets the transporter (e.g. after credential rotation).
-   * Next call to sendEmail will re-create it.
-   */
+  isConfigured() {
+    return !!(env.EMAIL_USER && (env.GMAIL_APP_PASSWORD || (env.GMAIL_CLIENT_ID && env.GMAIL_REFRESH_TOKEN)));
+  }
+
   resetTransporter() {
     if (this._transporter) {
       this._transporter.close();

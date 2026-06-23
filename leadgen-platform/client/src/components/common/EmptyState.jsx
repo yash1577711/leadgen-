@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { Inbox } from 'lucide-react';
 import { clsx } from 'clsx';
 
-function EmptyState({ icon: Icon, title, description, action, className }) {
+function EmptyState({ icon: Icon = Inbox, title, description = '', action = null, className = '' }) {
   return (
     <div
       className={clsx(
@@ -36,11 +36,5 @@ EmptyState.propTypes = {
   className: PropTypes.string,
 };
 
-EmptyState.defaultProps = {
-  icon: Inbox,
-  description: '',
-  action: null,
-  className: '',
-};
 
 export default EmptyState;

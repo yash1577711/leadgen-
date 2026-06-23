@@ -58,37 +58,35 @@ const leadSchema = new mongoose.Schema(
     category: {
       type: String,
       enum: [
-        'restaurant',
-        'retail',
-        'salon',
-        'gym',
-        'clinic',
-        'hotel',
-        'school',
-        'real_estate',
-        'automobile',
-        'electronics',
-        'grocery',
-        'pharmacy',
-        'clothing',
-        'jewellery',
-        'hardware',
-        'travel',
-        'photography',
-        'event',
-        'coaching',
-        'other',
+        // Core product categories
+        'shoes', 'clothes', 'skincare', 'food', 'jewellery',
+        'supplements', 'accessories', 'home_decor', 'sports_fitness', 'electronics',
+        // New product categories
+        'baby_products', 'pet_products', 'books', 'automotive',
+        // Business / service lead categories
+        'services', 'ecommerce_brands',
+        // Legacy (keep for backwards compat)
+        'restaurant', 'retail', 'salon', 'gym', 'clinic', 'hotel', 'school',
+        'real_estate', 'automobile', 'grocery', 'pharmacy', 'clothing', 'hardware',
+        'travel', 'photography', 'event', 'coaching', 'other',
       ],
       index: true,
     },
     source: {
       type: String,
-      enum: ['justdial', 'sulekha', 'google_maps', 'indiamart', 'tradeindia', 'manual', 'other'],
+      enum: ['justdial', 'sulekha', 'google_maps', 'indiamart', 'tradeindia', 'linkedin', 'amazon', 'flipkart', 'meesho', 'shopsy', 'manual', 'other'],
       index: true,
     },
     status: {
       type: String,
-      enum: ['new', 'contacted', 'interested', 'not_interested', 'converted', 'invalid'],
+      // 'processing' = outreach job queued, not yet confirmed sent (set by
+      // OutreachOrchestrator). Must transition to 'contacted' once the
+      // outreach worker confirms at least one channel sent successfully.
+      // 'good_lead'/'bounced' are the GoodLeadsPage / response-classification
+      // taxonomy (constants.js LEAD_STATUSES) — kept alongside the
+      // contacted/interested/converted/invalid taxonomy since both are used
+      // by different parts of the app; this enum is the union of both.
+      enum: ['new', 'processing', 'good_lead', 'not_interested', 'bounced', 'contacted', 'interested', 'converted', 'invalid'],
       default: 'new',
       index: true,
     },
@@ -138,6 +136,25 @@ const leadSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Track whether this is a new document before saving
+leadSchema.pre('save', function (next) {
+  this._wasNew = this.isNew;
+  next();
+});
+
+// After a new lead is saved, trigger WhatsApp outreach asynchronously
+leadSchema.post('save', function (doc) {
+  if (!doc._wasNew) return;
+  const phone = doc.whatsapp || doc.phone;
+  if (!phone) return;
+  setImmediate(() => {
+    try {
+      const WAMulti = require('../services/outreach/WhatsAppMultiService');
+      WAMulti.handleNewLead(doc).catch(() => {});
+    } catch (_) {}
+  });
+});
 
 const Lead = mongoose.model('Lead', leadSchema);
 

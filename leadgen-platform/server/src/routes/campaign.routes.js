@@ -119,6 +119,39 @@ router.post(
 );
 
 /**
+ * GET /stats/summary
+ * Aggregated stats across all campaigns.
+ */
+router.get('/stats/summary', authMiddleware, async (req, res, next) => {
+  try {
+    const agg = await Campaign.aggregate([
+      {
+        $group: {
+          _id:       null,
+          total:     { $sum: 1 },
+          sent:      { $sum: '$stats.sent' },
+          delivered: { $sum: '$stats.delivered' },
+          responses: { $sum: '$stats.responses' },
+        },
+      },
+    ]);
+    const s = agg[0] || { total: 0, sent: 0, delivered: 0, responses: 0 };
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        total:     s.total,
+        reached:   s.delivered || s.sent,
+        sent:      s.sent,
+        responded: s.responses,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
  * GET /:id
  */
 router.get('/:id', authMiddleware, async (req, res, next) => {
@@ -234,6 +267,50 @@ router.delete('/:id', authMiddleware, async (req, res, next) => {
       message: 'Campaign deleted.',
       data: { id: req.params.id },
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /:id/pause
+ */
+router.post('/:id/pause', authMiddleware, async (req, res, next) => {
+  try {
+    const campaign = await Campaign.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: 'paused' } },
+      { new: true }
+    ).lean();
+
+    if (!campaign) {
+      return res.status(404).json({ success: false, message: 'Campaign not found.' });
+    }
+
+    logger.info('campaign.routes: campaign paused', { campaignId: req.params.id, userId: req.user.id });
+    return res.status(200).json({ success: true, message: 'Campaign paused.', data: { campaign } });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /:id/resume
+ */
+router.post('/:id/resume', authMiddleware, async (req, res, next) => {
+  try {
+    const campaign = await Campaign.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: 'active' } },
+      { new: true }
+    ).lean();
+
+    if (!campaign) {
+      return res.status(404).json({ success: false, message: 'Campaign not found.' });
+    }
+
+    logger.info('campaign.routes: campaign resumed', { campaignId: req.params.id, userId: req.user.id });
+    return res.status(200).json({ success: true, message: 'Campaign resumed.', data: { campaign } });
   } catch (err) {
     return next(err);
   }

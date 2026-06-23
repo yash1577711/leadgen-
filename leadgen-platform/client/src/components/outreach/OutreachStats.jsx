@@ -64,7 +64,7 @@ ChannelCard.propTypes = {
   }),
 };
 
-function OutreachStats({ stats }) {
+function OutreachStats({ stats = {} }) {
   const channels = Object.keys(CHANNEL_CONFIG);
 
   const totals = channels.reduce((acc, ch) => {
@@ -118,8 +118,5 @@ OutreachStats.propTypes = {
   }),
 };
 
-OutreachStats.defaultProps = {
-  stats: {},
-};
 
 export default OutreachStats;

@@ -2,130 +2,86 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  Users,
-  UserCheck,
-  UserX,
-  Clock,
-  Search,
-  Send,
-  Mail,
-  BarChart2,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
-  Zap,
+  LayoutDashboard, Users, UserCheck, UserX, Clock,
+  Search, Send, Mail, BarChart2, Settings,
+  ChevronLeft, ChevronRight, ChevronDown, Zap, MessageSquare,
 } from 'lucide-react';
-import { clsx } from 'clsx';
+import { usePermission } from '../../hooks/usePermission.js';
 
-const NAV_ITEMS = [
+const NAV = [
+  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, permission: 'dashboard' },
   {
-    label: 'Dashboard',
-    path: '/dashboard',
-    icon: LayoutDashboard,
-  },
-  {
-    label: 'All Leads',
+    label: 'Leads',
     path: '/leads',
     icon: Users,
+    permission: 'leads',
     children: [
+      { label: 'All Leads',      path: '/leads',               icon: Users },
       { label: 'Good Leads',     path: '/leads/good',          icon: UserCheck },
       { label: 'Not Interested', path: '/leads/not-interested', icon: UserX },
-      { label: 'Processing',     path: '/leads/processing',     icon: Clock },
+      { label: 'Processing',     path: '/leads/processing',    icon: Clock },
     ],
   },
-  {
-    label: 'Scraper',
-    path: '/scraper',
-    icon: Search,
-  },
-  {
-    label: 'Outreach',
-    path: '/outreach',
-    icon: Send,
-  },
-  {
-    label: 'Campaigns',
-    path: '/campaigns',
-    icon: Mail,
-  },
-  {
-    label: 'Analytics',
-    path: '/analytics',
-    icon: BarChart2,
-  },
-  {
-    label: 'Settings',
-    path: '/settings',
-    icon: Settings,
-  },
+  { label: 'Scraper',    path: '/scraper',    icon: Search,        permission: 'scraper' },
+  { label: 'Outreach',   path: '/outreach',   icon: Send,          permission: 'outreach' },
+  { label: 'Campaigns',  path: '/campaigns',  icon: Mail,          permission: 'campaigns' },
+  { label: 'Analytics',  path: '/analytics',  icon: BarChart2,     permission: 'analytics' },
+  { label: 'WhatsApp',   path: '/whatsapp',   icon: MessageSquare, permission: 'whatsapp' },
+  { label: 'Settings',   path: '/settings',   icon: Settings,      permission: 'settings' },
 ];
 
 function NavItem({ item, collapsed }) {
   const location = useLocation();
-  const [open, setOpen] = useState(() =>
-    item.children
-      ? item.children.some((c) => location.pathname.startsWith(c.path))
-      : false
-  );
-
-  const isParentActive =
-    item.children
-      ? item.children.some((c) => location.pathname.startsWith(c.path))
-      : location.pathname === item.path;
-
-  const Icon = item.icon;
+  const isChildActive = item.children
+    ? item.children.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + '/'))
+    : false;
+  const [open, setOpen] = useState(() => isChildActive);
 
   if (item.children) {
     return (
       <div>
         <button
-          onClick={() => setOpen((prev) => !prev)}
-          className={clsx(
-            'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
-            isParentActive
-              ? 'bg-primary-100 text-primary-700'
-              : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-          )}
+          onClick={() => setOpen((p) => !p)}
           title={collapsed ? item.label : undefined}
+          className={[
+            'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[0.8125rem] font-medium transition-colors',
+            isChildActive
+              ? 'bg-white/10 text-white'
+              : 'text-gray-400 hover:bg-white/5 hover:text-gray-200',
+          ].join(' ')}
         >
-          <Icon size={18} className="shrink-0" />
+          <item.icon size={16} className="shrink-0" />
           {!collapsed && (
             <>
               <span className="flex-1 text-left">{item.label}</span>
-              <ChevronRight
-                size={14}
-                className={clsx(
-                  'transition-transform duration-200',
-                  open && 'rotate-90'
-                )}
+              <ChevronDown
+                size={13}
+                className={['transition-transform duration-200', open ? 'rotate-0' : '-rotate-90'].join(' ')}
               />
             </>
           )}
         </button>
 
         {!collapsed && open && (
-          <div className="ml-4 mt-1 space-y-1 border-l border-gray-200 pl-3">
-            {item.children.map((child) => {
-              const ChildIcon = child.icon;
-              return (
-                <NavLink
-                  key={child.path}
-                  to={child.path}
-                  className={({ isActive }) =>
-                    clsx(
-                      'flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors',
-                      isActive
-                        ? 'bg-primary-50 text-primary-700 font-medium'
-                        : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
-                    )
-                  }
-                >
-                  <ChildIcon size={15} className="shrink-0" />
-                  <span>{child.label}</span>
-                </NavLink>
-              );
-            })}
+          <div className="ml-3 mt-0.5 pl-3 border-l border-white/10 space-y-0.5">
+            {item.children.map((child) => (
+              <NavLink
+                key={child.path}
+                to={child.path}
+                end={child.path === '/leads'}
+                className={({ isActive }) =>
+                  [
+                    'flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[0.8rem] transition-colors',
+                    isActive
+                      ? 'bg-blue-600 text-white font-medium'
+                      : 'text-gray-400 hover:bg-white/5 hover:text-gray-200',
+                  ].join(' ')
+                }
+              >
+                <child.icon size={14} className="shrink-0" />
+                <span>{child.label}</span>
+              </NavLink>
+            ))}
           </div>
         )}
       </div>
@@ -137,15 +93,15 @@ function NavItem({ item, collapsed }) {
       to={item.path}
       title={collapsed ? item.label : undefined}
       className={({ isActive }) =>
-        clsx(
-          'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+        [
+          'flex items-center gap-3 px-3 py-2 rounded-lg text-[0.8125rem] font-medium transition-colors',
           isActive
-            ? 'bg-primary-100 text-primary-700'
-            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-        )
+            ? 'bg-blue-600 text-white'
+            : 'text-gray-400 hover:bg-white/5 hover:text-gray-200',
+        ].join(' ')
       }
     >
-      <Icon size={18} className="shrink-0" />
+      <item.icon size={16} className="shrink-0" />
       {!collapsed && <span>{item.label}</span>}
     </NavLink>
   );
@@ -156,71 +112,69 @@ NavItem.propTypes = {
     label: PropTypes.string.isRequired,
     path: PropTypes.string.isRequired,
     icon: PropTypes.elementType.isRequired,
-    children: PropTypes.arrayOf(
-      PropTypes.shape({
-        label: PropTypes.string.isRequired,
-        path: PropTypes.string.isRequired,
-        icon: PropTypes.elementType.isRequired,
-      })
-    ),
+    children: PropTypes.array,
   }).isRequired,
   collapsed: PropTypes.bool.isRequired,
 };
 
-function Sidebar({ mobileOpen, onMobileClose }) {
+function Sidebar({ mobileOpen = false, onMobileClose = () => {} }) {
   const [collapsed, setCollapsed] = useState(false);
+  const { can, isAdmin } = usePermission();
+
+  const visibleNav = NAV.filter((item) => {
+    // Admins see everything; sub-admins only see permitted items
+    if (isAdmin) return true;
+    return can(item.permission);
+  });
 
   return (
     <>
-      {/* Mobile overlay */}
       {mobileOpen && (
-        <div
-          className="fixed inset-0 z-20 bg-black/40 md:hidden"
-          onClick={onMobileClose}
-        />
+        <div className="fixed inset-0 z-20 bg-black/50 md:hidden" onClick={onMobileClose} />
       )}
 
-      {/* Sidebar panel */}
       <aside
-        className={clsx(
-          'fixed inset-y-0 left-0 z-30 flex flex-col bg-white border-r border-gray-200 transition-all duration-300',
-          collapsed ? 'w-16' : 'w-60',
-          // Mobile: slide in/out
+        className={[
+          'fixed inset-y-0 left-0 z-30 flex flex-col transition-all duration-300 shrink-0',
+          'bg-[#0f1117] border-r border-white/5',
+          collapsed ? 'w-[60px]' : 'w-[220px]',
           'md:static md:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        )}
+          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+        ].join(' ')}
       >
         {/* Logo */}
-        <div
-          className={clsx(
-            'flex items-center h-16 px-4 border-b border-gray-200 shrink-0',
-            collapsed ? 'justify-center' : 'gap-2'
-          )}
-        >
-          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary-600 shrink-0">
-            <Zap size={16} className="text-white" />
+        <div className={['flex items-center h-[60px] px-4 border-b border-white/5 shrink-0', collapsed ? 'justify-center' : 'gap-2.5'].join(' ')}>
+          <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-blue-600 shrink-0">
+            <Zap size={14} className="text-white" />
           </div>
           {!collapsed && (
-            <span className="text-base font-bold text-gray-900 leading-tight">
-              LeadGen
-            </span>
+            <div>
+              <p className="text-[0.875rem] font-bold text-white leading-none">LeadGen</p>
+              <p className="text-[0.65rem] text-gray-500 mt-0.5">Pro Platform</p>
+            </div>
           )}
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {NAV_ITEMS.map((item) => (
+        <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-0.5">
+          {visibleNav.map((item) => (
             <NavItem key={item.path} item={item} collapsed={collapsed} />
           ))}
         </nav>
 
-        {/* Collapse toggle (desktop only) */}
+        {/* Version */}
+        {!collapsed && (
+          <div className="px-4 pb-3 pt-2 border-t border-white/5">
+            <p className="text-[0.65rem] text-gray-600">v1.0.0</p>
+          </div>
+        )}
+
+        {/* Collapse toggle */}
         <button
-          onClick={() => setCollapsed((prev) => !prev)}
-          className="hidden md:flex items-center justify-center h-10 border-t border-gray-200 text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition-colors"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onClick={() => setCollapsed((p) => !p)}
+          className="hidden md:flex items-center justify-center h-9 border-t border-white/5 text-gray-600 hover:text-gray-300 hover:bg-white/5 transition-colors"
         >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
       </aside>
     </>
@@ -232,9 +186,5 @@ Sidebar.propTypes = {
   onMobileClose: PropTypes.func,
 };
 
-Sidebar.defaultProps = {
-  mobileOpen: false,
-  onMobileClose: () => {},
-};
 
 export default Sidebar;

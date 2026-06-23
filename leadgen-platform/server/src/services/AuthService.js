@@ -29,7 +29,7 @@ class AuthService {
 
     const user = await User.create({ name, email, password });
 
-    const tokens = this.generateTokens(user._id.toString());
+    const tokens = this.generateTokens(user._id.toString(), user.role);
 
     logger.info('AuthService.register: new user created', { userId: user._id, email });
 
@@ -39,6 +39,7 @@ class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
+        permissions: user.permissions || null,
       },
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -77,7 +78,7 @@ class AuthService {
     user.lastLogin = new Date();
     user.save().catch((e) => logger.error('Failed to update lastLogin', { error: e.message }));
 
-    const tokens = this.generateTokens(user._id.toString());
+    const tokens = this.generateTokens(user._id.toString(), user.role);
 
     logger.info('AuthService.login: user authenticated', { userId: user._id });
 
@@ -87,6 +88,7 @@ class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
+        permissions: user.permissions || null,
       },
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -131,9 +133,9 @@ class AuthService {
    * @param {string} userId
    * @returns {{ accessToken: string, refreshToken: string }}
    */
-  generateTokens(userId) {
+  generateTokens(userId, role = 'user') {
     const accessToken = jwt.sign(
-      { userId },
+      { userId, role },
       env.JWT_SECRET,
       { expiresIn: env.JWT_EXPIRES_IN }
     );

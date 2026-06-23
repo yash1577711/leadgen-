@@ -11,7 +11,7 @@ const STATUS_MAP = {
   pending:        { label: 'Pending',        bg: '#fefce8', color: '#ca8a04', dot: '#eab308' },
 };
 
-function LeadStatusBadge({ status, size }) {
+function LeadStatusBadge({ status = 'new', size = 'md' }) {
   const s = STATUS_MAP[status] || { label: status || 'Unknown', bg: '#f3f4f6', color: '#374151', dot: '#9ca3af' };
   const isSmall = size === 'sm';
 
@@ -43,9 +43,5 @@ LeadStatusBadge.propTypes = {
   size: PropTypes.oneOf(['sm', 'md']),
 };
 
-LeadStatusBadge.defaultProps = {
-  status: 'new',
-  size: 'md',
-};
 
 export default LeadStatusBadge;

@@ -12,12 +12,13 @@
  *  4. Updates the lead document status to 'processing'
  */
 
-const { Queue } = require('bullmq');
 const logger    = require('../../config/logger');
 const env       = require('../../config/env');
-const redisClient = require('../../config/redis');
 const Lead      = require('../../models/Lead.model');
 const Campaign  = require('../../models/Campaign.model');
+
+// Use the shared outreach queue so the worker can pick up jobs
+const { addOutreachJob } = require('../queue/outreachQueue');
 
 // ---------------------------------------------------------------------------
 // Lazy-require AI services to avoid circular-require issues
@@ -31,29 +32,34 @@ function getMessageGenerator() {
 }
 
 // ---------------------------------------------------------------------------
-// BullMQ outreach queue
+// Template variable substitution — used for manual message overrides.
+// Uses sensible fallbacks so missing fields never produce rough output like
+// "Hi ," or "business in ," — every placeholder resolves to readable text.
 // ---------------------------------------------------------------------------
-const OUTREACH_QUEUE_NAME = 'outreach';
+function fillTemplateVars(template, lead) {
+  // Fallbacks chosen to produce grammatically natural sentences when data is absent
+  const vars = {
+    businessName: lead.businessName || 'your business',
+    ownerName:    lead.ownerName    || 'there',       // "Hi there!" reads fine
+    city:         lead.city         || 'your area',   // "in your area" reads fine
+    category:     lead.category     || 'business',
+    phone:        lead.phone        || '',
+    website:      lead.website      || '',
+    source:       lead.source       || '',
+  };
 
-let _outreachQueue = null;
+  let result = template.replace(/\{(\w+)\}/g, (match, key) =>
+    Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : match
+  );
 
-function getOutreachQueue() {
-  if (!_outreachQueue) {
-    _outreachQueue = new Queue(OUTREACH_QUEUE_NAME, {
-      connection: redisClient,
-      defaultJobOptions: {
-        attempts:  3,
-        backoff: {
-          type:  'exponential',
-          delay: 5000,
-        },
-        removeOnComplete: { count: 500 },
-        removeOnFail:     { count: 200 },
-      },
-    });
-    logger.info('[OutreachOrchestrator] BullMQ outreach queue initialised');
-  }
-  return _outreachQueue;
+  // Clean up any double-spaces or trailing commas that slipped through
+  // (e.g. a template had ", {city}," but city was already part of a phrase)
+  result = result
+    .replace(/[ \t]{2,}/g, ' ')   // collapse multiple spaces
+    .replace(/,\s*,/g,    ',')    // collapse double commas
+    .trim();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -65,9 +71,12 @@ class OutreachOrchestrator {
    *
    * @param {object} lead        - Lead document (plain object or Mongoose doc)
    * @param {string} campaignId  - Campaign MongoDB ObjectId string
+   * @param {string[]} [channelOverride] - If set, use these channels instead of the campaign's.
+   * @param {string} [messageOverride] - If set, send this text (with {var} substitution) instead of AI.
+   * @param {string} [subjectOverride] - If set, use this email subject (with {var} substitution).
    * @returns {Promise<{queued: string[], skipped: boolean, score: number}>}
    */
-  async processLead(lead, campaignId) {
+  async processLead(lead, campaignId, channelOverride = null, messageOverride = null, subjectOverride = null) {
     if (!lead || !campaignId) {
       throw new Error('[OutreachOrchestrator] processLead requires lead and campaignId');
     }
@@ -115,9 +124,13 @@ class OutreachOrchestrator {
       throw new Error('[OutreachOrchestrator] Campaign not found: ' + campaignId);
     }
 
-    const channels = campaign.channels && campaign.channels.length > 0
-      ? campaign.channels
-      : ['sms'];   // sensible default
+    const channels = (channelOverride && channelOverride.length > 0)
+      ? channelOverride
+      : (campaign.channels && campaign.channels.length > 0 ? campaign.channels : ['sms']);
+
+    if (channels.length === 0) {
+      return { queued: [], skipped: true, score };
+    }
 
     // ------------------------------------------------------------------
     // 3. Generate per-channel messages
@@ -126,6 +139,13 @@ class OutreachOrchestrator {
     const { generateOutreachMessage } = getMessageGenerator();
 
     for (const channel of channels) {
+      if (messageOverride) {
+        messages[channel] = {
+          message: fillTemplateVars(messageOverride, lead),
+          subject: subjectOverride ? fillTemplateVars(subjectOverride, lead) : undefined,
+        };
+        continue;
+      }
       try {
         messages[channel] = await generateOutreachMessage(lead, channel);
       } catch (genErr) {
@@ -140,16 +160,14 @@ class OutreachOrchestrator {
     }
 
     // ------------------------------------------------------------------
-    // 4. Queue send jobs in the outreach BullMQ queue
+    // 4. Queue send jobs via the shared outreach queue (outreach-jobs)
     // ------------------------------------------------------------------
-    const queue = getOutreachQueue();
     const queuedChannels = [];
 
     for (const channel of channels) {
       const message = messages[channel];
       if (!message) continue;
 
-      // Determine the destination address for this channel
       const destination = this._getDestination(lead, channel);
       if (!destination) {
         logger.warn('[OutreachOrchestrator] No destination for channel - skipping', {
@@ -159,47 +177,37 @@ class OutreachOrchestrator {
         continue;
       }
 
-      const jobName = channel + ':' + leadId;
-      // message is { message, subject? } from MessageGenerator
       const msgText    = (message && message.message) ? message.message : String(message || '');
       const msgSubject = (message && message.subject) ? message.subject : undefined;
-      const jobData = {
-        leadId,
-        campaignId,
-        channel,
-        to:        destination,
-        message:   msgText,
-        subject:   msgSubject,
-        score,
-        attempt:   1,
-      };
 
-      // Use a deterministic job ID to prevent double-queuing
-      const jobId = 'outreach:' + channel + ':' + leadId;
-
-      await queue.add(jobName, jobData, { jobId });
+      await addOutreachJob(
+        { leadId, campaignId, channel, to: destination, message: msgText, subject: msgSubject, score },
+        { jobId: 'outreach:' + channel + ':' + leadId }
+      );
       queuedChannels.push(channel);
 
-      logger.debug('[OutreachOrchestrator] Queued outreach job', {
-        jobId,
-        channel,
-        to: destination,
-      });
+      logger.debug('[OutreachOrchestrator] Queued outreach job', { channel, to: destination });
     }
 
     // ------------------------------------------------------------------
-    // 5. Update lead status to 'processing'
+    // 5. Update lead status to 'processing' — ONLY if a job was actually
+    //    queued. If every channel lacked a destination (e.g. no email/phone
+    //    on this lead), there is nothing in flight to resolve the status
+    //    later, so the lead would be stuck on 'processing' forever. Leave
+    //    it as-is in that case so it remains visible/retriable.
     // ------------------------------------------------------------------
-    try {
-      await Lead.findByIdAndUpdate(leadId, {
-        $set:  { status: 'processing' },
-        $inc:  { outreachAttempts: 1 },
-      });
-    } catch (updateErr) {
-      logger.warn('[OutreachOrchestrator] Failed to update lead status', {
-        leadId,
-        error: updateErr.message,
-      });
+    if (queuedChannels.length > 0) {
+      try {
+        await Lead.findByIdAndUpdate(leadId, {
+          $set:  { status: 'processing' },
+          $inc:  { outreachAttempts: 1 },
+        });
+      } catch (updateErr) {
+        logger.warn('[OutreachOrchestrator] Failed to update lead status', {
+          leadId,
+          error: updateErr.message,
+        });
+      }
     }
 
     logger.info('[OutreachOrchestrator] Lead queued for outreach', {

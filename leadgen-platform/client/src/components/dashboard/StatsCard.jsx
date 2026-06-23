@@ -1,79 +1,67 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { TrendingUp, TrendingDown } from 'lucide-react';
 
-function StatsCard({ title, value, icon, color, trend }) {
+const colorMap = {
+  blue:   { icon: 'bg-blue-50 text-blue-600',    border: 'border-blue-100' },
+  green:  { icon: 'bg-emerald-50 text-emerald-600', border: 'border-emerald-100' },
+  purple: { icon: 'bg-violet-50 text-violet-600', border: 'border-violet-100' },
+  orange: { icon: 'bg-orange-50 text-orange-600', border: 'border-orange-100' },
+  red:    { icon: 'bg-red-50 text-red-600',       border: 'border-red-100' },
+  indigo: { icon: 'bg-indigo-50 text-indigo-600', border: 'border-indigo-100' },
+  teal:   { icon: 'bg-teal-50 text-teal-600',     border: 'border-teal-100' },
+};
+
+function StatsCard({ title, value = null, Icon = null, color = 'blue', trend = null, subtitle = null }) {
+  const palette = colorMap[color] || colorMap.blue;
   const isPositive = trend >= 0;
 
-  const colorMap = {
-    blue:   { bg: '#eff6ff', border: '#bfdbfe' },
-    green:  { bg: '#f0fdf4', border: '#bbf7d0' },
-    purple: { bg: '#faf5ff', border: '#e9d5ff' },
-    orange: { bg: '#fff7ed', border: '#fed7aa' },
-    red:    { bg: '#fef2f2', border: '#fecaca' },
-    indigo: { bg: '#eef2ff', border: '#c7d2fe' },
-  };
-
-  const palette = colorMap[color] || colorMap.blue;
-
   return (
-    <div style={{
-      background: '#fff',
-      border: `1px solid ${palette.border}`,
-      borderRadius: '12px',
-      padding: '20px 24px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '12px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-      flex: '1',
-      minWidth: '180px',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{
-          fontSize: '13px', fontWeight: '500', color: '#6b7280',
-          textTransform: 'uppercase', letterSpacing: '0.05em',
-        }}>{title}</span>
-        <div style={{
-          width: '40px', height: '40px', borderRadius: '10px',
-          background: palette.bg, display: 'flex', alignItems: 'center',
-          justifyContent: 'center', fontSize: '20px',
-        }}>
-          {icon}
+    <div className={['card border flex-1 min-w-[160px] relative overflow-hidden', palette.border].join(' ')}>
+      {/* Subtle corner accent */}
+      <div className="absolute top-0 right-0 w-20 h-20 rounded-full bg-current opacity-[0.03] translate-x-6 -translate-y-6" />
+
+      <div className="px-5 py-4">
+        {/* Header */}
+        <div className="flex items-start justify-between mb-3">
+          <p className="text-[0.75rem] font-medium text-gray-500 uppercase tracking-wider leading-none">{title}</p>
+          {Icon && (
+            <div className={['w-8 h-8 rounded-lg flex items-center justify-center shrink-0', palette.icon].join(' ')}>
+              <Icon size={15} />
+            </div>
+          )}
         </div>
-      </div>
 
-      <div style={{ fontSize: '32px', fontWeight: '700', color: '#111827', lineHeight: '1' }}>
-        {typeof value === 'number' ? value.toLocaleString() : value}
-      </div>
+        {/* Value */}
+        <div className="stat-num mb-1.5">
+          {typeof value === 'number' ? value.toLocaleString('en-IN') : (value ?? '—')}
+        </div>
 
-      {trend !== undefined && trend !== null && (
-        <span style={{
-          display: 'inline-flex', alignItems: 'center', gap: '4px',
-          fontSize: '12px', fontWeight: '500',
-          color: isPositive ? '#16a34a' : '#dc2626',
-          background: isPositive ? '#f0fdf4' : '#fef2f2',
-          padding: '2px 8px', borderRadius: '99px', width: 'fit-content',
-        }}>
-          {isPositive ? '▲' : '▼'} {Math.abs(trend)}%
-          <span style={{ fontWeight: 400, color: '#6b7280' }}> vs last 30d</span>
-        </span>
-      )}
+        {/* Subtitle or trend */}
+        {subtitle ? (
+          <p className="text-[0.75rem] text-gray-400">{subtitle}</p>
+        ) : trend !== null && trend !== undefined ? (
+          <div className={[
+            'inline-flex items-center gap-1 text-[0.7rem] font-medium px-1.5 py-0.5 rounded-md',
+            isPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600',
+          ].join(' ')}>
+            {isPositive ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+            {Math.abs(trend)}% vs last 30d
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
 
 StatsCard.propTypes = {
-  title: PropTypes.string.isRequired,
-  value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
-  icon: PropTypes.string,
-  color: PropTypes.oneOf(['blue', 'green', 'purple', 'orange', 'red', 'indigo']),
-  trend: PropTypes.number,
+  title:    PropTypes.string.isRequired,
+  value:    PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  Icon:     PropTypes.elementType,
+  color:    PropTypes.oneOf(['blue', 'green', 'purple', 'orange', 'red', 'indigo', 'teal']),
+  trend:    PropTypes.number,
+  subtitle: PropTypes.string,
 };
 
-StatsCard.defaultProps = {
-  icon: '📊',
-  color: 'blue',
-  trend: null,
-};
 
 export default StatsCard;

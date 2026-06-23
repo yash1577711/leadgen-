@@ -68,7 +68,7 @@ function GoodLeadsPage() {
 
   async function handleStatusChange(id, newStatus) {
     try {
-      await apiFetch(`/api/v1/leads/${id}`, {
+      await apiFetch(`/api/v1/leads/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status: newStatus }),
       });

@@ -32,7 +32,7 @@ function Toggle({ on, onChange }) {
 
 Toggle.propTypes = { on: PropTypes.bool, onChange: PropTypes.func };
 
-function SourceToggle({ initialSources, sources: propSources, onChange }) {
+function SourceToggle({ initialSources = null, sources: propSources = null, onChange = () => {} }) {
   const allSources = propSources || DEFAULT_SOURCES;
 
   const [enabled, setEnabled] = useState(() => {
@@ -106,10 +106,5 @@ SourceToggle.propTypes = {
   onChange:       PropTypes.func,
 };
 
-SourceToggle.defaultProps = {
-  initialSources: null,
-  sources:        null,
-  onChange:       () => {},
-};
 
 export default SourceToggle;

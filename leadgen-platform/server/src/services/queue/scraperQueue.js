@@ -76,11 +76,8 @@ scraperQueue.on('error', (err) => {
 async function addScraperJob(data, opts = {}) {
   const jobOptions = {
     delay: 0,
-    attempts: 3,
-    backoff: {
-      type: 'exponential',
-      delay: 5000,
-    },
+    attempts: 1, // No BullMQ retries — the failed handler requeues manually after 5 min.
+                 // With attempts:3, each 4h timeout would chain 3 retries = 12h stuck.
     ...opts,
   };
 

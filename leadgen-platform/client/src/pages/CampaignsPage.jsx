@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Pause, Play, Trash2, ChevronRight, BarChart2,
-  Users, Send, CheckCircle, Clock, X, Loader2, AlertCircle,
+  Users, Send, CheckCircle, X, Loader2, AlertCircle,
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import CampaignsService from '../services/campaigns.service';
@@ -19,12 +19,12 @@ const STATUS_CONFIG = {
 };
 
 // ─── Campaign Stats Summary ────────────────────────────────────────────────────
-function CampaignStatsSummary({ stats }) {
+function CampaignStatsSummary({ stats = null }) {
   const items = [
-    { label: 'Total Campaigns', value: stats?.total ?? 0,     icon: <BarChart2 className="w-5 h-5 text-blue-600" />,   bg: 'bg-blue-50'   },
-    { label: 'Total Leads Reached', value: stats?.reached ?? 0, icon: <Users className="w-5 h-5 text-indigo-600" />, bg: 'bg-indigo-50' },
-    { label: 'Messages Sent',    value: stats?.sent ?? 0,     icon: <Send className="w-5 h-5 text-green-600" />,      bg: 'bg-green-50'  },
-    { label: 'Responses',        value: stats?.responded ?? 0, icon: <CheckCircle className="w-5 h-5 text-teal-600" />, bg: 'bg-teal-50'  },
+    { label: 'Total Campaigns',     value: stats?.total ?? 0,     icon: <BarChart2 className="w-5 h-5 text-blue-600" />,   bg: 'bg-blue-50'   },
+    { label: 'Total Leads Reached', value: stats?.reached ?? 0,   icon: <Users className="w-5 h-5 text-indigo-600" />,    bg: 'bg-indigo-50' },
+    { label: 'Messages Sent',       value: stats?.sent ?? 0,      icon: <Send className="w-5 h-5 text-green-600" />,       bg: 'bg-green-50'  },
+    { label: 'Responses',           value: stats?.responded ?? 0, icon: <CheckCircle className="w-5 h-5 text-teal-600" />, bg: 'bg-teal-50'  },
   ];
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -44,20 +44,24 @@ function CampaignStatsSummary({ stats }) {
 }
 CampaignStatsSummary.propTypes = {
   stats: PropTypes.shape({
-    total: PropTypes.number,
-    reached: PropTypes.number,
-    sent: PropTypes.number,
+    total:     PropTypes.number,
+    reached:   PropTypes.number,
+    sent:      PropTypes.number,
     responded: PropTypes.number,
   }),
 };
-CampaignStatsSummary.defaultProps = { stats: null };
 
 // ─── Campaign Card ─────────────────────────────────────────────────────────────
 function CampaignCard({ campaign, onPause, onResume, onDelete }) {
   const sc = STATUS_CONFIG[campaign.status] || STATUS_CONFIG.draft;
-  const responseRate = campaign.sent > 0
-    ? ((campaign.responded / campaign.sent) * 100).toFixed(1)
-    : 0;
+
+  // Model stores stats under campaign.stats.{sent,delivered,responses}
+  const sent      = campaign.stats?.sent      ?? campaign.sent      ?? 0;
+  const delivered = campaign.stats?.delivered ?? campaign.delivered ?? 0;
+  const responded = campaign.stats?.responses ?? campaign.responded ?? 0;
+  const total     = campaign.total ?? 0;
+
+  const responseRate = sent > 0 ? ((responded / sent) * 100).toFixed(1) : 0;
 
   return (
     <div className="card hover:shadow-md transition-shadow">
@@ -78,19 +82,19 @@ function CampaignCard({ campaign, onPause, onResume, onDelete }) {
           {(campaign.channels || []).map((ch) => (
             <span key={ch} className="badge badge-muted capitalize">{ch}</span>
           ))}
-          {campaign.category && (
-            <span className="badge badge-primary">{campaign.category}</span>
-          )}
+          {(campaign.targetCategories || []).slice(0, 1).map((cat) => (
+            <span key={cat} className="badge badge-primary">{cat}</span>
+          ))}
         </div>
 
         {/* Stats row */}
         <div className="grid grid-cols-3 gap-3 text-center mb-4">
           <div className="bg-gray-50 rounded-lg py-2">
-            <p className="text-sm font-bold text-gray-900">{(campaign.sent || 0).toLocaleString()}</p>
+            <p className="text-sm font-bold text-gray-900">{sent.toLocaleString()}</p>
             <p className="text-xs text-gray-400">Sent</p>
           </div>
           <div className="bg-gray-50 rounded-lg py-2">
-            <p className="text-sm font-bold text-gray-900">{(campaign.delivered || 0).toLocaleString()}</p>
+            <p className="text-sm font-bold text-gray-900">{delivered.toLocaleString()}</p>
             <p className="text-xs text-gray-400">Delivered</p>
           </div>
           <div className="bg-green-50 rounded-lg py-2">
@@ -100,16 +104,16 @@ function CampaignCard({ campaign, onPause, onResume, onDelete }) {
         </div>
 
         {/* Progress bar */}
-        {campaign.status === 'active' && campaign.total > 0 && (
+        {campaign.status === 'active' && total > 0 && (
           <div className="mb-4">
             <div className="flex justify-between text-xs text-gray-400 mb-1">
               <span>Progress</span>
-              <span>{campaign.sent}/{campaign.total}</span>
+              <span>{sent}/{total}</span>
             </div>
             <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-blue-500 rounded-full"
-                style={{ width: `${Math.min(100, (campaign.sent / campaign.total) * 100)}%` }}
+                style={{ width: `${Math.min(100, (sent / total) * 100)}%` }}
               />
             </div>
           </div>
@@ -143,14 +147,16 @@ function CampaignCard({ campaign, onPause, onResume, onDelete }) {
 }
 CampaignCard.propTypes = {
   campaign: PropTypes.shape({
-    _id:       PropTypes.string,
-    name:      PropTypes.string,
-    status:    PropTypes.string,
-    channels:  PropTypes.arrayOf(PropTypes.string),
-    category:  PropTypes.string,
-    sent:      PropTypes.number,
-    delivered: PropTypes.number,
-    responded: PropTypes.number,
+    _id:              PropTypes.string,
+    name:             PropTypes.string,
+    status:           PropTypes.string,
+    channels:         PropTypes.arrayOf(PropTypes.string),
+    targetCategories: PropTypes.arrayOf(PropTypes.string),
+    stats: PropTypes.shape({
+      sent:      PropTypes.number,
+      delivered: PropTypes.number,
+      responses: PropTypes.number,
+    }),
     total:     PropTypes.number,
     createdAt: PropTypes.string,
   }).isRequired,
@@ -166,7 +172,7 @@ function CreateCampaignModal({ onClose, onCreated }) {
     category: '',
     channels: ['whatsapp'],
     message:  '',
-    limit:    100,
+    useAI:    false,
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
@@ -182,14 +188,26 @@ function CreateCampaignModal({ onClose, onCreated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.message.trim()) {
-      setError('Name and message are required');
+    if (!form.name.trim()) {
+      setError('Campaign name is required');
+      return;
+    }
+    if (form.channels.length === 0) {
+      setError('Select at least one channel');
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      await CampaignsService.create(form);
+      // Map modal fields → server schema fields
+      await CampaignsService.create({
+        name:             form.name.trim(),
+        channels:         form.channels,
+        messageTemplate:  form.message.trim() || undefined,
+        targetCategories: form.category ? [form.category] : [],
+        useAI:            form.useAI,
+        status:           'draft',
+      });
       onCreated();
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to create campaign');
@@ -238,7 +256,7 @@ function CreateCampaignModal({ onClose, onCreated }) {
           </div>
 
           <div>
-            <label className="label">Channels</label>
+            <label className="label">Channels *</label>
             <div className="flex gap-2 flex-wrap">
               {CHANNEL_OPTIONS.map((ch) => (
                 <button
@@ -254,26 +272,26 @@ function CreateCampaignModal({ onClose, onCreated }) {
           </div>
 
           <div>
-            <label className="label">Message *</label>
+            <label className="label">Message Template</label>
             <textarea
               className="input min-h-[100px] resize-none"
-              placeholder="Hi {name}, we'd love to help your business grow…"
+              placeholder="Hi {name}, we'd love to help your business grow… (leave blank to use AI)"
               value={form.message}
               onChange={(e) => setField('message', e.target.value)}
             />
             <p className="text-xs text-gray-400 mt-1">Variables: {'{name}'} {'{business}'} {'{source}'}</p>
           </div>
 
-          <div>
-            <label className="label">Lead Limit</label>
-            <input
-              type="number"
-              className="input"
-              min={1}
-              max={10000}
-              value={form.limit}
-              onChange={(e) => setField('limit', Number(e.target.value))}
-            />
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="w-4 h-4 rounded"
+                checked={form.useAI}
+                onChange={(e) => setField('useAI', e.target.checked)}
+              />
+              <span className="text-sm text-gray-700">Use AI to generate messages</span>
+            </label>
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -295,28 +313,20 @@ CreateCampaignModal.propTypes = {
 };
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
-const MOCK_CAMPAIGNS = [
-  { _id: '1', name: 'Q1 Restaurant Outreach', status: 'active', channels: ['whatsapp', 'sms'], category: 'Restaurant', sent: 340, delivered: 328, responded: 87, total: 500, createdAt: '2026-05-01' },
-  { _id: '2', name: 'Hotel Chains Mumbai',    status: 'paused', channels: ['email'],            category: 'Hotel',      sent: 120, delivered: 115, responded: 22, total: 200, createdAt: '2026-04-20' },
-  { _id: '3', name: 'Gym & Fitness Leads',    status: 'completed', channels: ['whatsapp'],      category: 'Gym',        sent: 200, delivered: 195, responded: 54, total: 200, createdAt: '2026-03-15' },
-  { _id: '4', name: 'IT Services B2B',        status: 'draft',  channels: ['email', 'whatsapp'], category: 'IT Services', sent: 0, delivered: 0, responded: 0, total: 300, createdAt: '2026-06-01' },
-];
-
 export default function CampaignsPage() {
   const [showModal, setShowModal] = useState(false);
   const queryClient = useQueryClient();
 
+  // Wrapped in arrow fn so React Query doesn't pass its context object as params
   const { data, isLoading, isError } = useQuery({
     queryKey: ['campaigns'],
-    queryFn: CampaignsService.list,
-    placeholderData: { campaigns: MOCK_CAMPAIGNS, stats: { total: 4, reached: 660, sent: 660, responded: 163 } },
+    queryFn:  () => CampaignsService.list(),
     retry: false,
   });
 
   const { data: statsData } = useQuery({
     queryKey: ['campaigns', 'stats'],
-    queryFn: CampaignsService.getStats,
-    placeholderData: { total: 4, reached: 660, sent: 660, responded: 163 },
+    queryFn:  () => CampaignsService.getStats(),
     retry: false,
   });
 
@@ -335,7 +345,8 @@ export default function CampaignsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['campaigns'] }),
   });
 
-  const campaigns = data?.campaigns || MOCK_CAMPAIGNS;
+  // Service returns unwrapped { campaigns, total, ... }
+  const campaigns = data?.campaigns || [];
 
   const handleCreated = useCallback(() => {
     setShowModal(false);
@@ -357,7 +368,7 @@ export default function CampaignsPage() {
       </div>
 
       {/* Stats summary */}
-      <CampaignStatsSummary stats={statsData || data?.stats} />
+      <CampaignStatsSummary stats={statsData} />
 
       {/* Campaign list */}
       {isLoading ? (
@@ -366,7 +377,7 @@ export default function CampaignsPage() {
         </div>
       ) : isError ? (
         <div className="flex items-center justify-center gap-2 py-12 text-red-500">
-          <AlertCircle className="w-5 h-5" /> Failed to load campaigns. Showing cached data.
+          <AlertCircle className="w-5 h-5" /> Failed to load campaigns.
         </div>
       ) : campaigns.length === 0 ? (
         <div className="card text-center py-16 text-gray-400">

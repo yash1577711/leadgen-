@@ -1,22 +1,48 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { Eye, EyeOff, Zap, ArrowRight, AlertCircle } from 'lucide-react';
 import useAuthStore from '../../store/authStore.js';
+
+const STRENGTH_LABELS = ['', 'Very weak', 'Weak', 'Fair', 'Strong', 'Very strong'];
+const STRENGTH_COLORS = ['', 'bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-emerald-500', 'bg-emerald-600'];
+
+function StrengthBar({ password }) {
+  let score = 0;
+  if (password.length >= 6) score++;
+  if (password.length >= 10) score++;
+  if (/[A-Z]/.test(password)) score++;
+  if (/[0-9]/.test(password)) score++;
+  if (/[^a-zA-Z0-9]/.test(password)) score++;
+
+  return (
+    <div className="mt-2">
+      <div className="flex gap-1 mb-1">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div
+            key={i}
+            className={['h-1 flex-1 rounded-full transition-colors', i <= score ? STRENGTH_COLORS[score] : 'bg-gray-100'].join(' ')}
+          />
+        ))}
+      </div>
+      <span className="text-[0.7rem] text-gray-500">{STRENGTH_LABELS[score]}</span>
+    </div>
+  );
+}
 
 function RegisterPage() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
 
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
 
   function validate() {
-    if (!form.name.trim())          return 'Name is required.';
-    if (!form.email.trim())         return 'Email is required.';
-    if (!/\S+@\S+\.\S+/.test(form.email)) return 'Enter a valid email.';
-    if (form.password.length < 6)   return 'Password must be at least 6 characters.';
-    if (form.password !== form.confirmPassword) return 'Passwords do not match.';
+    if (!form.name.trim())    return 'Name is required.';
+    if (!form.email.trim())   return 'Email is required.';
+    if (form.password.length < 6) return 'Password must be at least 6 characters.';
+    if (form.password !== form.confirm) return 'Passwords do not match.';
     return null;
   }
 
@@ -45,176 +71,135 @@ function RegisterPage() {
     }
   }
 
-  const inputStyle = {
-    width: '100%', padding: '12px 14px', border: '1px solid #d1d5db',
-    borderRadius: '10px', fontSize: '14px', color: '#111827',
-    background: '#fff', outline: 'none', boxSizing: 'border-box',
-  };
-
-  const strengthLevel = (pwd) => {
-    let score = 0;
-    if (pwd.length >= 6) score++;
-    if (pwd.length >= 10) score++;
-    if (/[A-Z]/.test(pwd)) score++;
-    if (/[0-9]/.test(pwd)) score++;
-    if (/[^a-zA-Z0-9]/.test(pwd)) score++;
-    return score;
-  };
-
-  const strength = strengthLevel(form.password);
-  const strengthLabels = ['', 'Very Weak', 'Weak', 'Fair', 'Strong', 'Very Strong'];
-  const strengthColors = ['', '#ef4444', '#f97316', '#eab308', '#22c55e', '#16a34a'];
-
   return (
-    <div style={{
-      minHeight: '100vh', background: 'linear-gradient(135deg, #f0f9ff 0%, #e0e7ff 100%)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px',
-    }}>
-      <div style={{
-        background: '#fff', borderRadius: '20px', padding: '40px',
-        width: '100%', maxWidth: '440px',
-        boxShadow: '0 8px 40px rgba(0,0,0,0.1)',
-      }}>
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div style={{ fontSize: '36px', marginBottom: '8px' }}>🚀</div>
-          <h1 style={{ margin: '0 0 6px', fontSize: '24px', fontWeight: '800', color: '#111827' }}>
-            Create Account
-          </h1>
-          <p style={{ margin: 0, fontSize: '14px', color: '#6b7280' }}>
-            Start automating your lead generation
+    <div className="min-h-screen flex bg-[#f4f6f9]">
+      {/* Left panel */}
+      <div className="hidden lg:flex flex-col justify-between w-[480px] shrink-0 bg-[#0f1117] p-12 relative overflow-hidden">
+        <div
+          className="absolute inset-0 opacity-[0.03]"
+          style={{
+            backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)',
+            backgroundSize: '40px 40px',
+          }}
+        />
+        <div className="absolute -bottom-32 -left-32 w-80 h-80 rounded-full bg-blue-600/20 blur-3xl pointer-events-none" />
+
+        <div className="relative">
+          <div className="flex items-center gap-2.5 mb-16">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+              <Zap size={16} className="text-white" />
+            </div>
+            <span className="text-white font-bold text-[0.9375rem]">LeadGen Pro</span>
+          </div>
+          <h2 className="text-3xl font-bold text-white leading-[1.25] mb-4">
+            Start generating<br />leads in minutes.
+          </h2>
+          <p className="text-gray-400 text-[0.9rem] leading-relaxed max-w-[340px]">
+            Create your account and connect to 7 data sources. Your first scrape can run within 60 seconds.
           </p>
         </div>
 
-        {error && (
-          <div style={{
-            background: '#fee2e2', border: '1px solid #fecaca', borderRadius: '10px',
-            padding: '12px 16px', marginBottom: '20px', fontSize: '13px', color: '#dc2626',
-          }}>
-            {error}
-          </div>
-        )}
+        <ul className="relative space-y-3">
+          {[
+            'AI-generated personalised outreach messages',
+            'Three-layer deduplication — zero repeat contacts',
+            'SMS, Email and WhatsApp in one workflow',
+          ].map((t) => (
+            <li key={t} className="flex items-start gap-2.5 text-[0.8125rem] text-gray-400">
+              <span className="mt-0.5 w-4 h-4 rounded-full bg-blue-600/20 border border-blue-600/40 flex items-center justify-center shrink-0">
+                <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
+                  <path d="M1.5 4l2 2 3-3" stroke="#60a5fa" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              {t}
+            </li>
+          ))}
+        </ul>
+      </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>
-              Full Name
-            </label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              placeholder="Your full name"
-              style={inputStyle}
-              onFocus={e => e.target.style.borderColor = '#3b82f6'}
-              onBlur={e => e.target.style.borderColor = '#d1d5db'}
-              required
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>
-              Email Address
-            </label>
-            <input
-              type="email"
-              value={form.email}
-              onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-              placeholder="you@example.com"
-              style={inputStyle}
-              onFocus={e => e.target.style.borderColor = '#3b82f6'}
-              onBlur={e => e.target.style.borderColor = '#d1d5db'}
-              autoComplete="email"
-              required
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>
-              Password
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                type={showPwd ? 'text' : 'password'}
-                value={form.password}
-                onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                placeholder="Minimum 6 characters"
-                style={{ ...inputStyle, paddingRight: '44px' }}
-                onFocus={e => e.target.style.borderColor = '#3b82f6'}
-                onBlur={e => e.target.style.borderColor = '#d1d5db'}
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPwd(v => !v)}
-                style={{
-                  position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-                  background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: '#9ca3af',
-                }}
-              >
-                {showPwd ? '🙈' : '👁'}
-              </button>
+      {/* Right panel */}
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div className="w-full max-w-[400px]">
+          <div className="flex items-center gap-2 mb-8 lg:hidden">
+            <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center">
+              <Zap size={14} className="text-white" />
             </div>
-            {form.password && (
-              <div style={{ marginTop: '6px' }}>
-                <div style={{ display: 'flex', gap: '4px', marginBottom: '4px' }}>
-                  {[1,2,3,4,5].map(i => (
-                    <div key={i} style={{
-                      flex: 1, height: '3px', borderRadius: '99px',
-                      background: i <= strength ? strengthColors[strength] : '#f3f4f6',
-                      transition: 'background 0.2s',
-                    }} />
-                  ))}
-                </div>
-                <span style={{ fontSize: '11px', color: strengthColors[strength] }}>
-                  {strengthLabels[strength]}
-                </span>
+            <span className="font-bold text-gray-900 text-[0.9375rem]">LeadGen Pro</span>
+          </div>
+
+          <h1 className="text-[1.5rem] font-bold text-gray-900 leading-tight mb-1">Create account</h1>
+          <p className="text-[0.875rem] text-gray-500 mb-8">Fill in the details below to get started.</p>
+
+          {error && (
+            <div className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-3.5 py-3 mb-5">
+              <AlertCircle size={15} className="text-red-500 shrink-0 mt-0.5" />
+              <p className="text-[0.8125rem] text-red-700">{error}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="label" htmlFor="name">Full name</label>
+              <input id="name" type="text" className="input" placeholder="Your name"
+                value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required />
+            </div>
+
+            <div>
+              <label className="label" htmlFor="email">Email address</label>
+              <input id="email" type="email" className="input" placeholder="name@company.com"
+                value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                autoComplete="email" required />
+            </div>
+
+            <div>
+              <label className="label" htmlFor="password">Password</label>
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPwd ? 'text' : 'password'}
+                  className="input pr-10"
+                  placeholder="Min. 6 characters"
+                  value={form.password}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                  required
+                />
+                <button type="button" onClick={() => setShowPwd((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors" tabIndex={-1}>
+                  {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
-            )}
-          </div>
+              {form.password && <StrengthBar password={form.password} />}
+            </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>
-              Confirm Password
-            </label>
-            <input
-              type="password"
-              value={form.confirmPassword}
-              onChange={e => setForm(f => ({ ...f, confirmPassword: e.target.value }))}
-              placeholder="Repeat password"
-              style={{
-                ...inputStyle,
-                borderColor: form.confirmPassword && form.confirmPassword !== form.password ? '#ef4444' : '#d1d5db',
-              }}
-              onFocus={e => e.target.style.borderColor = '#3b82f6'}
-              onBlur={e => e.target.style.borderColor = form.confirmPassword && form.confirmPassword !== form.password ? '#ef4444' : '#d1d5db'}
-              required
-            />
-            {form.confirmPassword && form.confirmPassword !== form.password && (
-              <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#ef4444' }}>Passwords do not match</p>
-            )}
-          </div>
+            <div>
+              <label className="label" htmlFor="confirm">Confirm password</label>
+              <input id="confirm" type="password" className="input" placeholder="Repeat password"
+                value={form.confirm} onChange={(e) => setForm((f) => ({ ...f, confirm: e.target.value }))} required />
+              {form.confirm && form.confirm !== form.password && (
+                <p className="text-[0.75rem] text-red-600 mt-1">Passwords do not match</p>
+              )}
+            </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width: '100%', padding: '13px',
-              background: loading ? '#93c5fd' : 'linear-gradient(135deg, #3b82f6, #2563eb)',
-              color: '#fff', border: 'none', borderRadius: '10px',
-              fontSize: '15px', fontWeight: '700', cursor: loading ? 'not-allowed' : 'pointer',
-              boxShadow: '0 4px 12px rgba(59,130,246,0.3)', marginTop: '4px',
-            }}
-          >
-            {loading ? 'Creating account…' : 'Create Account'}
-          </button>
-        </form>
+            <button type="submit" disabled={loading} className="btn-primary btn-lg w-full justify-center mt-2">
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+                    <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+                  </svg>
+                  Creating account…
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">Create account <ArrowRight size={15} /></span>
+              )}
+            </button>
+          </form>
 
-        <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '13px', color: '#6b7280' }}>
-          Already have an account?{' '}
-          <Link to="/login" style={{ color: '#3b82f6', fontWeight: '600', textDecoration: 'none' }}>
-            Sign in
-          </Link>
-        </p>
+          <p className="text-center mt-6 text-[0.8125rem] text-gray-500">
+            Already have an account?{' '}
+            <Link to="/login" className="text-blue-600 font-medium hover:underline">Sign in</Link>
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -24,12 +24,6 @@ async function startScrape(req, res, next) {
       sources = [],
     } = req.body;
 
-    if (categories.length === 0 && cities.length === 0) {
-      const err = new Error('At least one category or city is required to start scraping');
-      err.statusCode = 400;
-      return next(err);
-    }
-
     const today = new Date().toISOString().slice(0, 10);
 
     // Create a ScraperJob record to track this run
@@ -38,6 +32,7 @@ async function startScrape(req, res, next) {
       status: 'running',
       targetCount: maxResults,
       startedAt: new Date(),
+      sources: sources.length > 0 ? sources : undefined,
     });
 
     const jobData = {

@@ -1,19 +1,38 @@
 'use strict';
 
-/**
- * scraper.worker.js
- * BullMQ Worker for the 'scraper-jobs' queue.
- *
- * Responsibilities:
- *  - Process each scraper job by calling ScraperOrchestrator.runDailyScrape()
- *  - Update the ScraperJob MongoDB document on start / complete / failed
- *  - Emit Socket.io progress events so the dashboard can track live progress
- */
-
 const { Worker } = require('bullmq');
+const Redis = require('ioredis');
+const fs = require('fs');
 const env = require('../../../config/env');
 const logger = require('../../../config/logger');
 const ScraperJob = require('../../../models/ScraperJob.model');
+const { addScraperJob } = require('../scraperQueue');
+
+// Kill every Chrome/Chromium process inside this container via /proc so we
+// don't depend on pkill being installed. Called when a job times out or fails
+// so that the abandoned runDailyScrape (which Promise.race leaves running in
+// the background) cannot keep accumulating zombie processes.
+function killAllChrome() {
+  try {
+    const pids = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d));
+    let killed = 0;
+    for (const pid of pids) {
+      try {
+        const cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+        if (cmdline.includes('chrom')) {
+          process.kill(parseInt(pid, 10), 'SIGKILL');
+          killed++;
+        }
+      } catch (_) {}
+    }
+    if (killed > 0) logger.info(`Scraper worker: killed ${killed} Chrome processes after job end`);
+  } catch (_) {}
+}
+
+// Hard time limit per scrape run. If Puppeteer hangs but the event loop stays
+// responsive (so BullMQ never detects a stall), this Promise.race kills the job
+// cleanly so the failed handler can requeue it after 5 min.
+const SCRAPE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours
 
 // ---------------------------------------------------------------------------
 // Redis connection (same pattern as queues)
@@ -89,9 +108,25 @@ async function processScraperJob(job) {
     throw new Error('ScraperOrchestrator not found: ' + err.message);
   }
 
-  // runDailyScrape expects the ScraperJob MongoDB ObjectId string.
-  // ScraperOrchestrator reads global.io for Socket.io — no injection needed here.
-  const result = await ScraperOrchestrator.runDailyScrape(scraperJobId);
+  // Pass sources and e-commerce config from job data
+  const sources   = (job.data && Array.isArray(job.data.sources) && job.data.sources.length > 0)
+    ? job.data.sources
+    : [];
+  const ecommerce = (job.data && job.data.ecommerce) || null;
+
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => {
+      // Promise.race abandons runDailyScrape but doesn't cancel it.
+      // Kill all Chrome now so the orphaned run can't keep accumulating processes.
+      killAllChrome();
+      reject(new Error(`Scrape exceeded ${SCRAPE_TIMEOUT_MS / 3600000}h limit — auto-restarting`));
+    }, SCRAPE_TIMEOUT_MS)
+  );
+
+  const result = await Promise.race([
+    ScraperOrchestrator.runDailyScrape(scraperJobId, sources, ecommerce),
+    timeoutPromise,
+  ]);
 
   await job.updateProgress(100);
 
@@ -110,7 +145,11 @@ async function processScraperJob(job) {
 // ---------------------------------------------------------------------------
 const scraperWorker = new Worker('scraper-jobs', processScraperJob, {
   connection: redisConnection,
-  concurrency: 1, // Only one scrape job at a time to avoid overloading sources
+  concurrency: 1,
+  lockDuration: 14400000,  // 4 hours — covers a full scrape run
+  lockRenewTime: 60000,    // Renew every 60 s
+  maxStalledCount: 0,      // Stalled job → immediately failed (not retried from stall)
+                           // The failed handler requeues, so stalls self-heal within minutes.
 });
 
 // ---------------------------------------------------------------------------
@@ -120,11 +159,28 @@ scraperWorker.on('active', (job) => {
   logger.info('Scraper worker: job active', { jobId: job.id });
 });
 
-scraperWorker.on('completed', (job, returnValue) => {
+scraperWorker.on('completed', async (job, returnValue) => {
   logger.info('Scraper worker: job completed', { jobId: job.id, returnValue });
+
+  // Auto-requeue: keep scraping 24/7 by immediately scheduling the next run
+  // 2-minute delay lets Chrome / Puppeteer processes fully clean up between runs.
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    await addScraperJob(
+      { source: 'auto', triggeredAt: new Date().toISOString() },
+      { delay: 2 * 60 * 1000 } // 2 minutes
+    );
+    logger.info('Scraper worker: next run queued (2-min delay)');
+  } catch (err) {
+    logger.error('Scraper worker: failed to re-queue next run', { error: err.message });
+  }
 });
 
 scraperWorker.on('failed', async (job, err) => {
+  // Kill any Chrome processes left over from the failed/timed-out run before
+  // requeuing. Prevents the abandoned runDailyScrape from accumulating zombies.
+  killAllChrome();
+
   logger.error('Scraper worker: job failed', {
     jobId: job ? job.id : 'unknown',
     error: err.message,
@@ -136,7 +192,6 @@ scraperWorker.on('failed', async (job, err) => {
     const today = new Date().toISOString().slice(0, 10);
     const scraperJobDoc = await ScraperJob.findOne({ jobDate: today });
     if (scraperJobDoc && scraperJobDoc.status === 'running') {
-      // Mark as 'partial' if some leads were scraped, 'failed' otherwise
       scraperJobDoc.status = scraperJobDoc.scrapedCount > 0 ? 'partial' : 'failed';
       scraperJobDoc.completedAt = new Date();
       scraperJobDoc.logs.push('JOB FAILED: ' + err.message);
@@ -150,14 +205,66 @@ scraperWorker.on('failed', async (job, err) => {
     jobId: job ? job.id : null,
     error: err.message,
   });
+
+  // Auto-requeue even on failure so the 24/7 loop never permanently breaks.
+  // 5-minute delay gives Puppeteer processes time to fully clean up after a crash.
+  try {
+    await addScraperJob(
+      { source: 'auto-restart', triggeredAt: new Date().toISOString() },
+      { delay: 5 * 60 * 1000 }
+    );
+    logger.info('Scraper worker: next run re-queued after failure (5-min delay)');
+  } catch (requeueErr) {
+    logger.error('Scraper worker: failed to re-queue after failure', { error: requeueErr.message });
+  }
 });
 
 scraperWorker.on('error', (err) => {
   logger.error('Scraper worker error', { error: err.message });
 });
 
-scraperWorker.on('stalled', (jobId) => {
-  logger.warn('Scraper worker: job stalled', { jobId });
+scraperWorker.on('stalled', async (jobId) => {
+  // maxStalledCount:0 means BullMQ moves this to failed immediately.
+  // The failed handler will requeue. Just log here.
+  logger.warn('Scraper worker: job stalled — will be moved to failed and requeued', { jobId });
 });
+
+// ---------------------------------------------------------------------------
+// Watchdog — last-resort self-healing
+// Runs every 30 min. If a job has been active for >5 hours (meaning the
+// 4-hour timeout promise didn't fire AND BullMQ stall detection didn't trigger),
+// we forcibly clear it from Redis and requeue. Covers the case where the Node.js
+// event loop is completely frozen (Chrome OOM, etc.).
+// ---------------------------------------------------------------------------
+const watchdogRedis = new Redis({
+  host: redisConnection.host,
+  port: redisConnection.port,
+  password: redisConnection.password,
+  maxRetriesPerRequest: null,
+  enableReadyCheck: false,
+});
+
+const WATCHDOG_INTERVAL_MS = 30 * 60 * 1000;   // check every 30 min
+const STUCK_THRESHOLD_MS   = 5 * 60 * 60 * 1000; // 5 hours
+
+setInterval(async () => {
+  try {
+    const activeIds = await watchdogRedis.lrange('bull:scraper-jobs:active', 0, -1);
+    for (const jobId of activeIds) {
+      const processedOn = await watchdogRedis.hget(`bull:scraper-jobs:${jobId}`, 'processedOn');
+      if (processedOn && Date.now() - Number(processedOn) > STUCK_THRESHOLD_MS) {
+        logger.warn(`Scraper watchdog: job ${jobId} stuck >5h — force clearing and requeuing`);
+        await watchdogRedis.del('bull:scraper-jobs:active');
+        await watchdogRedis.del(`bull:scraper-jobs:${jobId}:lock`);
+        await addScraperJob(
+          { source: 'watchdog', triggeredAt: new Date().toISOString() },
+          { delay: 30 * 1000 } // 30 s to let Chrome processes die
+        );
+      }
+    }
+  } catch (err) {
+    logger.error('Scraper watchdog error', { error: err.message });
+  }
+}, WATCHDOG_INTERVAL_MS);
 
 module.exports = scraperWorker;
